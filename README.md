@@ -1,6 +1,6 @@
 # hltv-rag
 
-Base de um projeto web: API em Go + Fiber (MVC) e interface em React + TypeScript + Tailwind. Hoje existe um endpoint, `GET /api/health`, e uma tela `/` que mostra o status da API.
+Base de um projeto web: API em Go + Fiber (MVC) e interface em React + TypeScript + Tailwind. Hoje existe `GET /api/health`, rotas de dados de CS2 e telas de classificação, partidas e equipe.
 
 ## Estrutura
 
@@ -63,7 +63,7 @@ Base de um projeto web: API em Go + Fiber (MVC) e interface em React + TypeScrip
    curl -i http://localhost:3000/api/health
    ```
 
-   Esperado: `200` com `{"status":"ok","checks":{"database":"ok","redis":"ok"}}`. Se Postgres ou Redis cair, vem `503` com `"status":"degraded"` (cada check tem timeout de 2s). A tela `/` mostra: ok, degradada (com a dependência que caiu) ou fora do ar.
+   Esperado: `200` com `{"status":"ok","checks":{"database":"ok","redis":"ok"}}`. Se Postgres ou Redis cair, vem `503` com `"status":"degraded"` (cada check tem timeout de 2s). A tela `/status` mostra: ok, degradada (com a dependência que caiu) ou fora do ar.
 
 ## Problemas comuns
 
@@ -107,12 +107,24 @@ Com a API no ar (`make dev`, base `http://localhost:3000/api`). Estas rotas leem
 
 - `GET /events/:slug/standings`: classificação por faixa de colocação.
   Ex: http://localhost:3000/api/events/pgl-major-singapore-2026/standings
-- `GET /matches?event=&team=&limit=&offset=`: histórico, mais recente primeiro, com mapas, placar e vencedor.
-  Ex: http://localhost:3000/api/matches?team=furia
+- `GET /matches?event=&team=&page=&perPage=`: histórico, mais recente primeiro, com mapas, placar e vencedor.
+  Paginação: `page` (padrão 1) e `perPage` (1 a 100, padrão 20). A resposta traz `total`, `page`, `perPage` e `totalPages`.
+  Ex: http://localhost:3000/api/matches?team=furia&page=1&perPage=20
+- `GET /events`: eventos importados.
+  Ex: http://localhost:3000/api/events
 - `GET /teams/:slug`: equipe, vitórias/derrotas, colocações e partidas.
   Ex: http://localhost:3000/api/teams/furia
 
 Campos de cada resposta: [docs/api-contract.md](docs/api-contract.md), seção CS2.
+
+## Telas
+
+Com `make dev` no ar, abra no navegador (http://localhost:5173):
+
+- http://localhost:5173/ : classificação, com seletor de evento.
+- http://localhost:5173/matches : partidas, com filtro por evento e 10/20/50 por página.
+- http://localhost:5173/teams/furia : equipe, com V-D, colocações e partidas.
+- http://localhost:5173/status : status da API (antiga tela `/`).
 
 ## Como testar
 
