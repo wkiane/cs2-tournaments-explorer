@@ -5,6 +5,7 @@ import (
 	"github.com/gofiber/fiber/v3"
 	"github.com/gofiber/fiber/v3/middleware/cors"
 	"github.com/gofiber/fiber/v3/middleware/recover"
+	"gorm.io/gorm"
 
 	"github.com/willa/claude_tempplate/backend/internal/controllers"
 	"github.com/willa/claude_tempplate/backend/internal/middleware"
@@ -14,6 +15,7 @@ type Deps struct {
 	DB          controllers.Pinger
 	Redis       controllers.Pinger
 	CORSOrigins []string
+	GORM        *gorm.DB // nil desliga as rotas CS2
 }
 
 func New(d Deps) *fiber.App {
@@ -25,6 +27,13 @@ func New(d Deps) *fiber.App {
 
 	health := &controllers.HealthController{DB: d.DB, Redis: d.Redis}
 	api.Get("/health", health.Show)
+
+	if d.GORM != nil {
+		cs2 := &controllers.CS2Controller{DB: d.GORM}
+		api.Get("/events/:slug/standings", cs2.Standings)
+		api.Get("/matches", cs2.Matches)
+		api.Get("/teams/:slug", cs2.Team)
+	}
 
 	// Qualquer rota não registrada cai aqui e sai no formato de erro padrão.
 	app.Use(func(fiber.Ctx) error { return fiber.ErrNotFound })
