@@ -67,6 +67,18 @@ Regras:
 - `maps` ordenado por `number`. Só mapas jogados.
 - `startsAt`: ISO 8601 UTC ou `null`.
 
+### GET /events
+
+Lista os eventos importados.
+
+Respostas:
+- `200`:
+  ```json
+  { "events": [ { "slug": "pgl-major-singapore-2026", "name": "PGL Major Singapore 2026", "startsAt": "…", "endsAt": "…", "location": "Singapore", "prizePool": 1170000, "currency": "USD" } ] }
+  ```
+
+Regras: ordena por `startsAt` desc (nulos por último), desempate por `name`. Sem paginação.
+
 ### GET /events/:slug/standings
 
 Classificação final do evento, agrupada por faixa de colocação (equipes empatadas na mesma faixa ficam juntas).
@@ -93,13 +105,15 @@ Histórico de partidas, da mais recente para a mais antiga.
 Query (todos opcionais):
 - `event`: slug do evento
 - `team`: slug da equipe (partidas em que ela jogou)
-- `limit`: inteiro 1-200, padrão 50
-- `offset`: inteiro ≥ 0, padrão 0
+- `page`: inteiro ≥ 1, padrão 1
+- `perPage`: inteiro 1-100, padrão 20
 
 Respostas:
-- `200`: `{ "matches": [ Match ], "total": 107 }` (`total` = total com os filtros, ignorando limit/offset)
+- `200`: `{ "matches": [ Match ], "total": 107, "page": 1, "perPage": 20, "totalPages": 6 }`
+  - `total` = total com os filtros (ignora paginação); `totalPages` = ceil(total / perPage), `0` se `total` = 0
+  - `page` além da última: `200` com `matches: []`
 - `404` `EVENT_NOT_FOUND` / `TEAM_NOT_FOUND`: filtro com slug inexistente
-- `422` `VALIDATION_ERROR`: `limit` ou `offset` inválido
+- `422` `VALIDATION_ERROR`: `page` ou `perPage` inválido
 
 Regras: ordena por `startsAt` desc (nulos por último), desempate por `id` desc.
 
@@ -121,4 +135,4 @@ Respostas:
   ```
 - `404` `TEAM_NOT_FOUND`: slug inexistente
 
-Regras: `record` conta séries (partidas), não mapas; partida sem vencedor não conta. `events` ordenado por `startsAt` desc do evento. `matches` na mesma ordem de `GET /matches`, sem paginação. Jogadores ainda não existem no banco: fora desta versão.
+Regras: `record` conta séries (partidas), não mapas; partida sem vencedor não conta. `events` ordenado por `startsAt` desc do evento. `matches` na mesma ordem de `GET /matches`, sem paginação (para lista paginada, use `GET /matches?team=:slug`). Jogadores ainda não existem no banco: fora desta versão.
