@@ -35,6 +35,7 @@ func main() {
 		DB:          database.PostgresPinger{DB: db},
 		Redis:       database.RedisPinger{Client: rdb},
 		CORSOrigins: cfg.CORSOrigins,
+		GORM:        db,
 	})
 
 	go func() {

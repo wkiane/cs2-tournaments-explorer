@@ -15,7 +15,8 @@ import (
 	"github.com/willa/claude_tempplate/backend/internal/testutil"
 )
 
-func cs2Get(t *testing.T, url string) (int, map[string]any) {
+// cs2Getter semeia uma transação por teste e devolve a função que faz os GETs nela.
+func cs2Getter(t *testing.T) func(url string) (int, map[string]any) {
 	t.Helper()
 	db := testutil.DB(t)
 	testutil.SeedCS2(t, db)
@@ -25,12 +26,19 @@ func cs2Get(t *testing.T, url string) (int, map[string]any) {
 	app.Get("/matches", ctrl.Matches)
 	app.Get("/teams/:slug", ctrl.Team)
 
-	resp, err := app.Test(httptest.NewRequest(http.MethodGet, url, nil))
-	require.NoError(t, err)
-	raw, _ := io.ReadAll(resp.Body)
-	var body map[string]any
-	require.NoError(t, json.Unmarshal(raw, &body))
-	return resp.StatusCode, body
+	return func(url string) (int, map[string]any) {
+		resp, err := app.Test(httptest.NewRequest(http.MethodGet, url, nil))
+		require.NoError(t, err)
+		raw, _ := io.ReadAll(resp.Body)
+		var body map[string]any
+		require.NoError(t, json.Unmarshal(raw, &body))
+		return resp.StatusCode, body
+	}
+}
+
+func cs2Get(t *testing.T, url string) (int, map[string]any) {
+	t.Helper()
+	return cs2Getter(t)(url)
 }
 
 func errCode(body map[string]any) string {
@@ -92,14 +100,15 @@ func TestCS2Controller_Matches(t *testing.T) {
 }
 
 func TestCS2Controller_Matches_Filtros(t *testing.T) {
-	_, body := cs2Get(t, "/matches?team=b&limit=1")
+	get := cs2Getter(t)
+	_, body := get("/matches?team=b&limit=1")
 	assert.EqualValues(t, 1, body["total"])
 	assert.Len(t, body["matches"], 1)
 
-	_, body = cs2Get(t, "/matches?event=old-cup")
+	_, body = get("/matches?event=old-cup")
 	assert.EqualValues(t, 1, body["total"])
 
-	_, body = cs2Get(t, "/matches?limit=1&offset=3")
+	_, body = get("/matches?limit=1&offset=3")
 	assert.EqualValues(t, 4, body["total"])
 	assert.Len(t, body["matches"], 1)
 }
@@ -117,9 +126,10 @@ func TestCS2Controller_Matches_Erros(t *testing.T) {
 		{"/matches?limit=abc", 422, "VALIDATION_ERROR"},
 		{"/matches?offset=-1", 422, "VALIDATION_ERROR"},
 	}
+	get := cs2Getter(t)
 	for _, tt := range tests {
 		t.Run(tt.url, func(t *testing.T) {
-			status, body := cs2Get(t, tt.url)
+			status, body := get(tt.url)
 			assert.Equal(t, tt.status, status)
 			assert.Equal(t, tt.code, errCode(body))
 		})
