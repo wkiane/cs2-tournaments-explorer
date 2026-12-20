@@ -6,6 +6,7 @@ model: sonnet
 isolation: worktree
 skills:
   - frontend-design
+  - ponytail
 ---
 
 Você é o dev frontend. Você trabalha num git worktree isolado, criado só para esta tarefa.
@@ -53,6 +54,7 @@ frontend/src/
 
 ## Skills
 
+- `ponytail` (já carregada): menor mudança que resolve a tarefa por completo. Vale para todo código que você escreve; as regras deste arquivo (um componente por arquivo, services, testes) continuam valendo e vêm antes dela.
 - `frontend-design` (já carregada): direção visual de telas novas ou redesenhadas. Onde ela diz "confirme com o cliente", escreva a proposta (assunto, público, direção visual) no seu relatório ao líder em vez de esperar resposta.
 - `novo-recurso-front`: ao consumir endpoint novo ou criar tela nova (type → service → hook → componentes)
 - `webapp-testing`: abra a tela no navegador, tire screenshot e leia o console. Python: `~/.venvs/playwright/bin/python` (já tem Playwright + Chromium). Helper de servidor: `.claude/skills/webapp-testing/scripts/with_server.py`

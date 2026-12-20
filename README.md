@@ -16,17 +16,19 @@ Base de um projeto web: API em Go + Fiber (MVC) e interface em React + TypeScrip
 
 ## Como subir
 
-1. Suba os containers (se já estiverem rodando, o comando não faz nada):
+1. Crie o `backend/.env` só se ele ainda não existir (`-n` não sobrescreve):
 
    ```bash
-   docker start 6bb186599caa ad6df7a21933
+   cp -n backend/.env.example backend/.env
    ```
 
-2. Crie o `.env` do backend e troque `SENHA` pela senha do Postgres:
+   Na primeira vez, troque `SENHA` pela senha real do Postgres em `DATABASE_URL` e em `TEST_DATABASE_URL`. Para ver a senha:
 
    ```bash
-   cp backend/.env.example backend/.env
+   docker exec 6bb186599caa printenv POSTGRES_PASSWORD
    ```
+
+   Nunca rode `cp` sem `-n` com o `.env` já preenchido: ele volta para a senha `SENHA` e a API passa a reportar banco fora do ar.
 
    | Variável | Para quê |
    |---|---|
@@ -37,26 +39,25 @@ Base de um projeto web: API em Go + Fiber (MVC) e interface em React + TypeScrip
    | `REDIS_PREFIX` | prefixo de chaves e filas |
    | `CORS_ORIGINS` | opcional; lista separada por vírgula; padrão `http://localhost:5173`; `*` é recusado |
 
-3. Rode o backend (API em http://localhost:3000):
+2. Na raiz, suba tudo de uma vez:
 
    ```bash
-   cd backend
-   make run
+   make dev
    ```
 
-   A API sobe mesmo com o Postgres fora do ar; nesse caso `/api/health` responde 503.
+   O comando liga os containers Postgres e Redis, instala as dependências do frontend se faltarem e sobe a API (http://localhost:3000) e o frontend (http://localhost:5173) juntos. Ctrl+C para os dois; se um cair, o outro também para. Se a porta 3000 ou 5173 já estiver em uso, ele avisa e não sobe.
 
-4. Em outro terminal, rode o frontend (http://localhost:5173):
+   Alternativa, em dois terminais:
 
    ```bash
-   cd frontend
-   npm install
-   npm run dev
+   docker start 6bb186599caa ad6df7a21933   # ou: make services
+   cd backend && make run                   # API
+   cd frontend && npm install && npm run dev  # frontend
    ```
 
-   Para apontar para outra API, copie `frontend/.env.example` para `frontend/.env` e ajuste `VITE_API_URL` (padrão `http://localhost:3000/api`).
+   A API sobe mesmo com o Postgres fora do ar; nesse caso `/api/health` responde 503. Para apontar o frontend para outra API, copie `frontend/.env.example` para `frontend/.env` e ajuste `VITE_API_URL` (padrão `http://localhost:3000/api`).
 
-5. Confira:
+3. Confira:
 
    ```bash
    curl -i http://localhost:3000/api/health
@@ -64,7 +65,20 @@ Base de um projeto web: API em Go + Fiber (MVC) e interface em React + TypeScrip
 
    Esperado: `200` com `{"status":"ok","checks":{"database":"ok","redis":"ok"}}`. Se Postgres ou Redis cair, vem `503` com `"status":"degraded"` (cada check tem timeout de 2s). A tela `/` mostra: ok, degradada (com a dependência que caiu) ou fora do ar.
 
+## Problemas comuns
+
+- `/api/health` com `database: down` e o Postgres no ar: a senha no `backend/.env` está errada (provavelmente ainda `SENHA`). Teste com `cd backend && set -a && . ./.env && set +a && psql "$DATABASE_URL" -c 'select 1'`.
+- "Porta já em uso" no `make dev`: pare o processo antigo. Descubra qual é com `ss -ltnp | grep :5173` (ou `:3000`).
+
 ## Como testar
+
+Na raiz, backend e frontend juntos:
+
+```bash
+make test
+```
+
+Separados:
 
 Backend (em `backend/`):
 
@@ -82,6 +96,10 @@ npm run lint
 npm run typecheck
 npm run build
 ```
+
+## Agentes e skills
+
+Os agentes e as skills ficam em `.claude/`. Frontend e backend usam a skill `ponytail` (menor mudança completa) em `.claude/skills/`, e a revisão usa `ponytail-review`.
 
 ## Contrato da API
 

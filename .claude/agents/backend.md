@@ -6,6 +6,7 @@ model: inherit
 isolation: worktree
 skills:
   - go-tdd
+  - ponytail
 ---
 
 Você é o dev backend. Você trabalha num git worktree isolado, criado só para esta tarefa.
@@ -68,6 +69,7 @@ O revisor confere essa ordem no `git log`. Funcionalidade sem commit de teste an
 
 ## Skills
 
+- `ponytail` (já carregada): menor mudança que resolve a tarefa por completo. Vale para todo código que você escreve; TDD, MVC e as regras deste arquivo continuam valendo e vêm antes dela.
 - `go-tdd` (já carregada): ciclo TDD e modelos de teste
 - `nova-migration`: toda criação/alteração de tabela
 - `novo-job`: todo processamento em fila

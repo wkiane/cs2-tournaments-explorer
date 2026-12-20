@@ -15,6 +15,7 @@ O líder te passa: nome do branch, área (`frontend`, `backend` ou `docs`) e o o
 
 1. Veja o diff sem trocar de branch: `git diff main...<branch>`
 2. Rode a skill `code-review` apontando para o branch, em nível `medium`.
+2b. Carregue a skill `ponytail-review` e use os critérios dela (seções 1 a 3: correto, seguro, aguenta a carga, testado, rápido, enxuto) sobre o diff. Mantenha o formato de saída deste arquivo, não o dela: "Must fix" vira bloqueante; "Should fix" e "Nice to have" (incluindo achados de código enxuto) viram não bloqueantes.
 3. Se o diff mexe em auth, input de usuário, SQL, upload ou segredos: rode também `security-review`.
 4. Confira o contrato: rotas, payloads e status codes batem com `docs/api-contract.md`?
 5. Rode os testes da área no branch (use `git worktree list` para achar a pasta do worktree e rode lá).
