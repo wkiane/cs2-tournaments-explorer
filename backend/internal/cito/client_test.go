@@ -114,3 +114,21 @@ func TestGet_ErroNaoVazaChave(t *testing.T) {
 	assert.Contains(t, err.Error(), "401")
 	assert.NotContains(t, err.Error(), "segredo")
 }
+
+func TestGet_RetryAfterLongoFalhaSemEsperar(t *testing.T) {
+	hits := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits++
+		w.Header().Set("Retry-After", "120")
+		w.WriteHeader(http.StatusTooManyRequests)
+	}))
+	defer srv.Close()
+
+	start := time.Now()
+	_, err := newClient(srv.URL).Get(context.Background(), "/p")
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "cota da Cito esgotada")
+	assert.Equal(t, 1, hits)
+	assert.Less(t, time.Since(start), time.Second)
+}
