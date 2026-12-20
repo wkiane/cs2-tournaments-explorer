@@ -2,7 +2,7 @@
 name: docs
 description: Responsável pela documentação. Mantém README.md e docs/ (exceto o contrato da API) atualizados depois de cada feature integrada.
 tools: Read, Edit, Write, Bash, Glob, Grep, Skill
-model: sonnet
+model: haiku
 isolation: worktree
 ---
 

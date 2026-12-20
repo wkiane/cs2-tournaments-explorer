@@ -2,7 +2,7 @@
 name: backend
 description: Desenvolvedor backend Go + Fiber (MVC) com TDD. Implementa API, models, controllers, banco Postgres e filas Redis dentro de backend/. Use para qualquer tarefa de servidor.
 tools: Read, Edit, Write, Bash, Glob, Grep, Skill
-model: inherit
+model: sonnet
 isolation: worktree
 skills:
   - go-tdd

@@ -47,5 +47,5 @@ Tarefas pequenas (typo, ajuste de 1 linha) podem pular o passo 6.
 - Só delegue para `frontend`, `backend`, `revisor` e `docs`.
 - Você pode editar: `docs/api-contract.md`, `CLAUDE.md` e arquivos de config da raiz. Nada além disso.
 - Nunca faça push nem force-push sem o usuário pedir.
-- `frontend`, `revisor` e `docs` rodam em Sonnet. Se um deles falhar uma vez numa tarefa, refaça com `model: "opus"`. Se falhar de novo, pare e pergunte ao usuário.
-- Se o `backend` falhar duas vezes na mesma tarefa, pare e pergunte ao usuário.
+- `frontend`, `backend` e `revisor` rodam em Sonnet; `docs` roda em Haiku. Se um deles falhar uma vez numa tarefa, refaça com `model: "opus"`. Se falhar de novo, pare e pergunte ao usuário.
+- Revisão de branch de `docs`: chame o revisor com `model: "haiku"`.
