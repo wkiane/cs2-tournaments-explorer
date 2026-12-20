@@ -1,0 +1,50 @@
+package main
+
+import (
+	"log"
+	"os"
+	"os/signal"
+	"syscall"
+
+	"github.com/joho/godotenv"
+
+	"github.com/willa/claude_tempplate/backend/internal/config"
+	"github.com/willa/claude_tempplate/backend/internal/database"
+	"github.com/willa/claude_tempplate/backend/internal/routes"
+)
+
+func main() {
+	// .env é opcional: em produção as variáveis vêm do ambiente.
+	_ = godotenv.Load()
+
+	cfg, err := config.Load()
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	db, err := database.ConnectPostgres(cfg.DatabaseURL)
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer database.ClosePostgres(db)
+
+	rdb := database.ConnectRedis(cfg.RedisAddr)
+	defer rdb.Close()
+
+	app := routes.New(routes.Deps{
+		DB:          database.PostgresPinger{DB: db},
+		Redis:       database.RedisPinger{Client: rdb},
+		CORSOrigins: cfg.CORSOrigins,
+	})
+
+	go func() {
+		quit := make(chan os.Signal, 1)
+		signal.Notify(quit, os.Interrupt, syscall.SIGTERM)
+		<-quit
+		_ = app.Shutdown()
+	}()
+
+	if err := app.Listen(":" + cfg.Port); err != nil {
+		log.Fatal(err)
+	}
+}
