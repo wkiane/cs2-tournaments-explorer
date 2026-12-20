@@ -60,7 +60,7 @@ O revisor confere essa ordem no `git log`. Funcionalidade sem commit de teste an
 - Num worktree, o `basename` da pasta atual é o nome do worktree e não serve. Pegue o nome da raiz do repositório com:
   `basename "$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")"`
 - Credenciais estão em `backend/.env` (já copiado para o worktree). Nunca escreva senha em código ou em arquivo versionado. Variável nova? Adicione também em `backend/.env.example`.
-- Redis não tem nome de banco: prefixe chaves e filas com `REDIS_PREFIX` (ex: `claude_tempplate:emails`).
+- Redis não tem nome de banco: prefixe chaves e filas com `REDIS_PREFIX` (ex: `hltv_rag:emails`).
 
 ## Escopo
 

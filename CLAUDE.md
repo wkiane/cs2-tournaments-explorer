@@ -19,8 +19,8 @@ Fluxo: contrato → implementar → revisar → merge → documentar → revisar
 
 - Backend: Go + Fiber, MVC, TDD (teste antes da feature). Testes obrigatórios em models e controllers.
 - Frontend: React + TypeScript + Tailwind. Um componente por arquivo, chamadas de API só em `services/`, context + reducer só quando props não bastam.
-- Postgres: container `6bb186599caa` (5432). Banco = nome da pasta raiz (`claude_tempplate`), testes em `claude_tempplate_test`.
-- Redis (filas): container `ad6df7a21933` (6379). Chaves e filas com prefixo = nome da pasta raiz.
+- Postgres: container `6bb186599caa` (5432). Banco = nome da pasta raiz com `_` no lugar de `-` (`hltv_rag`), testes em `hltv_rag_test`.
+- Redis (filas): container `ad6df7a21933` (6379). Chaves e filas com prefixo `hltv_rag`.
 - Credenciais em `backend/.env` (fora do git). `.worktreeinclude` copia o `.env` para cada worktree.
 
 ## Skills do projeto (`.claude/skills/`)

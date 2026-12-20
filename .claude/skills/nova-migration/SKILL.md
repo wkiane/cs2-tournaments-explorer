@@ -35,6 +35,6 @@ description: Cria migration SQL com golang-migrate no backend deste projeto (up 
 
 ## Bancos
 
-- Dev: banco com o nome da pasta raiz do repositório (ex: `claude_tempplate`).
+- Dev: banco com o nome da pasta raiz do repositório (ex: `hltv_rag`).
 - Teste: mesmo nome + `_test`.
 - Ambos no container Postgres `6bb186599caa`. URLs em `backend/.env`.
