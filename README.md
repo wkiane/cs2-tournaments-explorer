@@ -1,4 +1,4 @@
-# claude_tempplate
+# hltv-rag
 
 Base de um projeto web: API em Go + Fiber (MVC) e interface em React + TypeScript + Tailwind. Hoje existe um endpoint, `GET /api/health`, e uma tela `/` que mostra o status da API.
 
@@ -11,7 +11,7 @@ Base de um projeto web: API em Go + Fiber (MVC) e interface em React + TypeScrip
 ## Pré-requisitos
 
 - Go, Node.js com npm e Docker.
-- Postgres rodando no container `6bb186599caa` (porta 5432). Bancos: `claude_tempplate` (dev) e `claude_tempplate_test` (testes).
+- Postgres rodando no container `6bb186599caa` (porta 5432). Bancos: `hltv_rag` (dev) e `hltv_rag_test` (testes).
 - Redis rodando no container `ad6df7a21933` (porta 6379).
 
 ## Como subir
