@@ -5,7 +5,7 @@ MIGRATE = go run -tags 'postgres' github.com/golang-migrate/migrate/v4/cmd/migra
 # golang-migrate falha com a pasta vazia; só roda se houver migrations.
 HAS_MIGRATIONS = $(wildcard migrations/*.up.sql)
 
-.PHONY: run test vet migrate-up migrate-test
+.PHONY: import-event run test vet migrate-up migrate-test
 
 run:
 	go run ./cmd/api
@@ -25,3 +25,7 @@ migrate-up:
 ifneq ($(HAS_MIGRATIONS),)
 	$(MIGRATE) -path migrations -database "$(DATABASE_URL)" up
 endif
+
+# Importa eventos da Cito: make import-event EVENT=slug1,slug2 [REFRESH=1]
+import-event:
+	go run ./cmd/import-event "$(EVENT)"

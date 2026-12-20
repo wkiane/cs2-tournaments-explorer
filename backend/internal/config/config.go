@@ -19,6 +19,7 @@ type Config struct {
 	RedisAddr   string
 	RedisPrefix string
 	CORSOrigins []string
+	CitoAPIKey  string
 }
 
 // Load monta a Config a partir do ambiente. DATABASE_URL e REDIS_ADDR são obrigatórias.
@@ -29,6 +30,7 @@ func Load() (*Config, error) {
 		RedisAddr:   os.Getenv("REDIS_ADDR"),
 		RedisPrefix: os.Getenv("REDIS_PREFIX"),
 		CORSOrigins: splitList(os.Getenv("CORS_ORIGINS")),
+		CitoAPIKey:  os.Getenv("CITO_API_KEY"),
 	}
 	if len(cfg.CORSOrigins) == 0 {
 		cfg.CORSOrigins = []string{defaultCORSOrigins}
