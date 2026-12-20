@@ -52,6 +52,15 @@ type matchJSON struct {
 	Maps       []mapJSON    `json:"maps"`
 }
 
+// utc normaliza para UTC, como o contrato exige (o driver devolve no fuso local).
+func utc(t *time.Time) *time.Time {
+	if t == nil {
+		return nil
+	}
+	u := t.UTC()
+	return &u
+}
+
 func apiError(c fiber.Ctx, status int, code, msg string) error {
 	return c.Status(status).JSON(fiber.Map{"error": fiber.Map{"code": code, "message": msg}})
 }
@@ -76,7 +85,7 @@ func toMatch(m models.MatchDetail) matchJSON {
 	for i, mm := range m.Maps {
 		maps[i] = mapJSON{mm.MapNumber, mm.MapName, mm.Team1Score, mm.Team2Score, slug(mm.WinnerTeamID), slug(mm.PickTeamID)}
 	}
-	return matchJSON{m.ID, eventRefJSON{m.Event.Slug, m.Event.Name}, m.StageName, m.BestOf, m.StartsAt,
+	return matchJSON{m.ID, eventRefJSON{m.Event.Slug, m.Event.Name}, m.StageName, m.BestOf, utc(m.StartsAt),
 		toTeam(m.Team1), toTeam(m.Team2), m.Team1Score, m.Team2Score, slug(m.WinnerTeamID), maps}
 }
 
@@ -123,7 +132,7 @@ func (h *CS2Controller) Standings(c fiber.Ctx) error {
 		g.Teams = append(g.Teams, toTeam(r.Team))
 	}
 	return c.JSON(fiber.Map{
-		"event": fiber.Map{"slug": ev.Slug, "name": ev.Name, "startsAt": ev.StartsAt, "endsAt": ev.EndsAt,
+		"event": fiber.Map{"slug": ev.Slug, "name": ev.Name, "startsAt": utc(ev.StartsAt), "endsAt": utc(ev.EndsAt),
 			"location": ev.Location, "prizePool": ev.PrizePool, "currency": ev.Currency},
 		"standings": groups,
 	})
