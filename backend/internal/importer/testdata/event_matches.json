@@ -1,0 +1,331 @@
+{
+ "success": true,
+ "data": [
+  {
+   "entityType": "cs2_match",
+   "id": "cs2-match-900101",
+   "eventId": "cs2-event-90001",
+   "eventName": "Copa Aurora Lisboa 2031",
+   "eventSlug": "copa-aurora-lisboa-2031",
+   "stageName": "Fase de grupos 2",
+   "startsAt": "2031-03-10T13:00:00.000Z",
+   "endsAt": "2031-03-10T15:41:07.000Z",
+   "bestOf": 3,
+   "status": "completed",
+   "team1Id": "cs2-team-90011",
+   "team2Id": "cs2-team-90012",
+   "team1Name": "Iaques Boreais",
+   "team2Name": "Lobos do Cerrado",
+   "team1Score": 1,
+   "team2Score": 2,
+   "winnerTeamId": "cs2-team-90012",
+   "source": "cito",
+   "lastVerified": "2031-03-11T08:00:00.000Z",
+   "confidence": "high",
+   "team1": {
+    "id": "cs2-team-90011",
+    "name": "Iaques Boreais",
+    "slug": "iaques-boreais",
+    "teamTag": "IAQUES",
+    "logoUrl": "https://img.example.com/logos/iaques-boreais.webp",
+    "countryCode": "PT"
+   },
+   "team2": {
+    "id": "cs2-team-90012",
+    "name": "Lobos do Cerrado",
+    "slug": "lobos-do-cerrado",
+    "teamTag": "LOBOS",
+    "logoUrl": "https://img.example.com/logos/lobos-do-cerrado.webp",
+    "countryCode": "BR"
+   },
+   "maps": [
+    {
+     "id": "cs2-match-900101-map-1",
+     "mapNumber": 1,
+     "mapName": "Anubis",
+     "status": "completed",
+     "team1Score": 9,
+     "team2Score": 13,
+     "winnerTeamId": "cs2-team-90012",
+     "pickTeamId": "cs2-team-90011"
+    },
+    {
+     "id": "cs2-match-900101-map-2",
+     "mapNumber": 2,
+     "mapName": "Overpass",
+     "status": "completed",
+     "team1Score": 13,
+     "team2Score": 7,
+     "winnerTeamId": "cs2-team-90011",
+     "pickTeamId": "cs2-team-90012"
+    },
+    {
+     "id": "cs2-match-900101-map-3",
+     "mapNumber": 3,
+     "mapName": "Mirage",
+     "status": "completed",
+     "team1Score": 10,
+     "team2Score": 13,
+     "winnerTeamId": "cs2-team-90012",
+     "pickTeamId": null
+    }
+   ],
+   "eventLogoUrl": "https://img.example.com/logos/copa-aurora.webp",
+   "eventImageUrl": "https://img.example.com/logos/copa-aurora.webp",
+   "eventBannerImageUrl": null,
+   "availableSubresources": [
+    "maps"
+   ],
+   "unavailableSubresources": [
+    "player_stats",
+    "objective_stats",
+    "live_state"
+   ],
+   "unavailableFields": {},
+   "dataQuality": "complete",
+   "confidenceScore": 0.9,
+   "resultType": "played",
+   "resultStatus": "completed",
+   "isForfeit": false,
+   "forfeitedMaps": 0,
+   "statsEligible": true,
+   "unavailableReason": null,
+   "dataAvailability": {
+    "playerStats": {
+     "dataAvailable": false,
+     "unavailableReason": "not_yet_indexed"
+    }
+   },
+   "vetoStatus": "complete"
+  },
+  {
+   "entityType": "cs2_match",
+   "id": "cs2-match-900102",
+   "eventId": "cs2-event-90001",
+   "eventName": "Copa Aurora Lisboa 2031",
+   "eventSlug": "copa-aurora-lisboa-2031",
+   "stageName": "Fase de grupos 2",
+   "startsAt": "2031-03-10T16:30:00.000Z",
+   "endsAt": "2031-03-10T19:22:45.000Z",
+   "bestOf": 3,
+   "status": "completed",
+   "team1Id": "cs2-team-90013",
+   "team2Id": "cs2-team-90014",
+   "team1Name": "Farol Negro",
+   "team2Name": "9 Cometas",
+   "team1Score": 2,
+   "team2Score": 1,
+   "winnerTeamId": "cs2-team-90013",
+   "source": "cito",
+   "lastVerified": "2031-03-11T08:05:00.000Z",
+   "confidence": "high",
+   "team1": {
+    "id": "cs2-team-90013",
+    "name": "Farol Negro",
+    "slug": "farol-negro",
+    "teamTag": "FAROL",
+    "logoUrl": "https://img.example.com/logos/farol-negro.webp",
+    "countryCode": null
+   },
+   "team2": {
+    "id": "cs2-team-90014",
+    "name": "9 Cometas",
+    "slug": "9-cometas",
+    "teamTag": "9C",
+    "logoUrl": "https://img.example.com/logos/9-cometas.webp",
+    "countryCode": null
+   },
+   "maps": [
+    {
+     "id": "cs2-match-900102-map-1",
+     "mapNumber": 1,
+     "mapName": "Train",
+     "status": "completed",
+     "team1Score": 13,
+     "team2Score": 11,
+     "winnerTeamId": "cs2-team-90013",
+     "pickTeamId": "cs2-team-90014"
+    },
+    {
+     "id": "cs2-match-900102-map-2",
+     "mapNumber": 2,
+     "mapName": "Ancient",
+     "status": "completed",
+     "team1Score": 8,
+     "team2Score": 13,
+     "winnerTeamId": "cs2-team-90014",
+     "pickTeamId": "cs2-team-90013"
+    },
+    {
+     "id": "cs2-match-900102-map-3",
+     "mapNumber": 3,
+     "mapName": "Dust2",
+     "status": "completed",
+     "team1Score": 16,
+     "team2Score": 14,
+     "winnerTeamId": "cs2-team-90013",
+     "pickTeamId": null
+    }
+   ],
+   "eventLogoUrl": "https://img.example.com/logos/copa-aurora.webp",
+   "eventImageUrl": "https://img.example.com/logos/copa-aurora.webp",
+   "eventBannerImageUrl": null,
+   "availableSubresources": [
+    "maps"
+   ],
+   "unavailableSubresources": [
+    "player_stats",
+    "objective_stats",
+    "live_state"
+   ],
+   "unavailableFields": {},
+   "dataQuality": "complete",
+   "confidenceScore": 0.9,
+   "resultType": "played",
+   "resultStatus": "completed",
+   "isForfeit": false,
+   "forfeitedMaps": 0,
+   "statsEligible": true,
+   "unavailableReason": null,
+   "dataAvailability": {
+    "playerStats": {
+     "dataAvailable": false,
+     "unavailableReason": "not_yet_indexed"
+    }
+   },
+   "vetoStatus": "complete"
+  },
+  {
+   "entityType": "cs2_match",
+   "id": "cs2-match-900103",
+   "eventId": "cs2-event-90001",
+   "eventName": "Copa Aurora Lisboa 2031",
+   "eventSlug": "copa-aurora-lisboa-2031",
+   "stageName": "Fase de grupos 2",
+   "startsAt": "2031-03-11T11:00:00.000Z",
+   "endsAt": "2031-03-11T12:48:30.000Z",
+   "bestOf": 3,
+   "status": "completed",
+   "team1Id": "cs2-team-90015",
+   "team2Id": "cs2-team-90016",
+   "team1Name": "Pixel Bravo",
+   "team2Name": "Quartzo",
+   "team1Score": 0,
+   "team2Score": 2,
+   "winnerTeamId": "cs2-team-90016",
+   "source": "cito",
+   "lastVerified": "2031-03-12T09:10:00.000Z",
+   "confidence": "high",
+   "team1": {
+    "id": "cs2-team-90015",
+    "name": "Pixel Bravo",
+    "slug": "pixel-bravo",
+    "teamTag": "PIXEL",
+    "logoUrl": "https://img.example.com/logos/pixel-bravo.svg",
+    "countryCode": null
+   },
+   "team2": {
+    "id": "cs2-team-90016",
+    "name": "Quartzo",
+    "slug": "quartzo",
+    "teamTag": "QTZ",
+    "logoUrl": "https://img.example.com/logos/quartzo.webp",
+    "countryCode": null
+   },
+   "maps": [
+    {
+     "id": "cs2-match-900103-map-1",
+     "mapNumber": 1,
+     "mapName": "Nuke",
+     "status": "completed",
+     "team1Score": 3,
+     "team2Score": 13,
+     "winnerTeamId": "cs2-team-90016",
+     "pickTeamId": "cs2-team-90016"
+    },
+    {
+     "id": "cs2-match-900103-map-2",
+     "mapNumber": 2,
+     "mapName": "Inferno",
+     "status": "completed",
+     "team1Score": 11,
+     "team2Score": 13,
+     "winnerTeamId": "cs2-team-90016",
+     "pickTeamId": "cs2-team-90015"
+    },
+    {
+     "id": "cs2-match-900103-map-3",
+     "mapNumber": 3,
+     "mapName": "Anubis",
+     "status": "map_not_played",
+     "team1Score": null,
+     "team2Score": null,
+     "winnerTeamId": null,
+     "pickTeamId": null
+    }
+   ],
+   "eventLogoUrl": "https://img.example.com/logos/copa-aurora.webp",
+   "eventImageUrl": "https://img.example.com/logos/copa-aurora.webp",
+   "eventBannerImageUrl": null,
+   "availableSubresources": [
+    "maps"
+   ],
+   "unavailableSubresources": [
+    "player_stats",
+    "objective_stats",
+    "live_state"
+   ],
+   "unavailableFields": {},
+   "dataQuality": "complete",
+   "confidenceScore": 0.9,
+   "resultType": "played",
+   "resultStatus": "completed",
+   "isForfeit": false,
+   "forfeitedMaps": 0,
+   "statsEligible": true,
+   "unavailableReason": null,
+   "dataAvailability": {
+    "playerStats": {
+     "dataAvailable": false,
+     "unavailableReason": "not_yet_indexed"
+    }
+   },
+   "vetoStatus": "complete"
+  }
+ ],
+ "meta": {
+  "count": 3,
+  "event": {
+   "id": "cs2-event-90001",
+   "name": "Copa Aurora Lisboa 2031",
+   "slug": "copa-aurora-lisboa-2031",
+   "imageUrl": "https://img.example.com/logos/copa-aurora.webp",
+   "prizePool": 300000,
+   "currency": "EUR",
+   "location": "Lisboa",
+   "format": "Grupos em MD3, depois mata-mata com final em MD5",
+   "teamCount": 8,
+   "startsAt": "2031-03-10T00:00:00.000Z",
+   "endsAt": "2031-03-16T22:00:00.000Z",
+   "status": "completed",
+   "tier": "A",
+   "prestigeScore": 40,
+   "region": "Europe",
+   "isLan": true,
+   "confirmedStatus": "source_detail",
+   "streamLinks": null,
+   "vodLinks": null,
+   "source": "cito",
+   "lastVerified": "2031-03-17T10:00:00.000Z",
+   "confidence": "high"
+  },
+  "dataAvailable": true,
+  "unavailableReason": null,
+  "limit": 3,
+  "total": 3,
+  "page": 1,
+  "totalPages": 1,
+  "hasNext": false,
+  "hasPrev": false
+ }
+}
