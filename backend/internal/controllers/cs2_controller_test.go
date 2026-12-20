@@ -85,7 +85,7 @@ func TestCS2Controller_Matches(t *testing.T) {
 	assert.Equal(t, "Final", m1["stage"])
 	assert.EqualValues(t, 3, m1["bestOf"])
 	assert.Equal(t, "major", m1["event"].(map[string]any)["slug"])
-	assert.NotNil(t, m1["startsAt"])
+	assert.Equal(t, "2026-12-01T11:00:00Z", m1["startsAt"], "UTC")
 	maps := m1["maps"].([]any)
 	require.Len(t, maps, 2)
 	map1 := maps[0].(map[string]any)
