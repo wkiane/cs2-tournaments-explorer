@@ -70,6 +70,37 @@ Base de um projeto web: API em Go + Fiber (MVC) e interface em React + TypeScrip
 - `/api/health` com `database: down` e o Postgres no ar: a senha no `backend/.env` está errada (provavelmente ainda `SENHA`). Teste com `cd backend && set -a && . ./.env && set +a && psql "$DATABASE_URL" -c 'select 1'`.
 - "Porta já em uso" no `make dev`: pare o processo antigo. Descubra qual é com `ss -ltnp | grep :5173` (ou `:3000`).
 
+## Importar dados de CS2 (Cito API)
+
+Pré-requisito:
+
+- `CITO_API_KEY` em `backend/.env` (chave grátis em https://citoapi.com/signup).
+- Opcional: `CITO_MAX_CALLS` (padrão 20), limite de chamadas por execução.
+
+Comandos, dentro de `backend/`:
+
+```bash
+make migrate-up
+make import-event EVENT=pgl-major-singapore-2026,pgl-major-singapore-2026-stage-1,pgl-major-singapore-2026-stage-2
+```
+
+Custo:
+
+- 2 chamadas por evento. Plano Free: 500 chamadas/mês, ~10/min.
+- Respostas ficam em cache na tabela `api_raw`. Rodar de novo custa 0.
+- `REFRESH=1` ignora o cache e busca de novo (gasta chamadas).
+
+Tabelas:
+
+- `events`: eventos.
+- `teams`: equipes.
+- `event_teams`: seed, colocação e prêmio por evento.
+- `matches`: partidas.
+- `match_maps`: placar em rounds e quem escolheu o mapa.
+- `api_raw`: cache das respostas da API.
+
+Já importado: PGL Major Singapore 2026 completo (3 eventos, 32 equipes, 107 partidas, 208 mapas).
+
 ## Como testar
 
 Na raiz, backend e frontend juntos:
