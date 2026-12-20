@@ -118,3 +118,29 @@ func TestTeamEvents_MaisRecentePrimeiro(t *testing.T) {
 	assert.Equal(t, "1st", evs[0].PlacementLabel)
 	assert.Equal(t, "old-cup", evs[1].Slug)
 }
+
+func TestListEvents_MaisRecentePrimeiroNulosPorUltimoEDesempatePorNome(t *testing.T) {
+	db := testutil.DB(t)
+	s := testutil.SeedCS2(t, db)
+	for _, e := range []models.Event{{ExternalID: "n1", Name: "Zeta", Slug: "zeta"}, {ExternalID: "n2", Name: "Alfa", Slug: "alfa"}} {
+		require.NoError(t, models.UpsertEvent(db, &e))
+	}
+
+	evs, err := models.ListEvents(db)
+
+	require.NoError(t, err)
+	var slugs []string
+	for _, e := range evs {
+		slugs = append(slugs, e.Slug)
+	}
+	assert.Equal(t, []string{"major", "old-cup", "alfa", "zeta"}, slugs)
+	assert.Equal(t, s.Major.ID, evs[0].ID)
+}
+
+func TestListEvents_SemEventos(t *testing.T) {
+	evs, err := models.ListEvents(testutil.DB(t))
+
+	require.NoError(t, err)
+	assert.NotNil(t, evs)
+	assert.Empty(t, evs)
+}
