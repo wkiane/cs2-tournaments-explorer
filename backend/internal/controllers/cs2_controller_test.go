@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/willa/claude_tempplate/backend/internal/controllers"
+	"github.com/willa/claude_tempplate/backend/internal/models"
 	"github.com/willa/claude_tempplate/backend/internal/testutil"
 )
 
@@ -20,9 +21,11 @@ func cs2Getter(t *testing.T) func(url string) (int, map[string]any) {
 	t.Helper()
 	db := testutil.DB(t)
 	testutil.SeedCS2(t, db)
+	require.NoError(t, models.UpsertEvent(db, &models.Event{ExternalID: "e3", Name: "Empty Cup", Slug: "empty-cup"}))
 	ctrl := &controllers.CS2Controller{DB: db}
 	app := fiber.New()
 	app.Get("/events/:slug/standings", ctrl.Standings)
+	app.Get("/events", ctrl.Events)
 	app.Get("/matches", ctrl.Matches)
 	app.Get("/teams/:slug", ctrl.Team)
 
@@ -78,6 +81,9 @@ func TestCS2Controller_Matches(t *testing.T) {
 
 	require.Equal(t, 200, status)
 	assert.EqualValues(t, 4, body["total"])
+	assert.EqualValues(t, 1, body["page"])
+	assert.EqualValues(t, 20, body["perPage"])
+	assert.EqualValues(t, 1, body["totalPages"])
 	ms := body["matches"].([]any)
 	require.Len(t, ms, 4)
 	m1 := ms[1].(map[string]any)
@@ -101,16 +107,52 @@ func TestCS2Controller_Matches(t *testing.T) {
 
 func TestCS2Controller_Matches_Filtros(t *testing.T) {
 	get := cs2Getter(t)
-	_, body := get("/matches?team=b&limit=1")
+	_, body := get("/matches?team=b&perPage=1")
 	assert.EqualValues(t, 1, body["total"])
 	assert.Len(t, body["matches"], 1)
 
 	_, body = get("/matches?event=old-cup")
 	assert.EqualValues(t, 1, body["total"])
 
-	_, body = get("/matches?limit=1&offset=3")
+	_, body = get("/matches?perPage=1&page=4")
 	assert.EqualValues(t, 4, body["total"])
+	assert.EqualValues(t, 4, body["totalPages"])
 	assert.Len(t, body["matches"], 1)
+}
+
+func TestCS2Controller_Matches_PaginaAlemDaUltimaVeioVazia(t *testing.T) {
+	status, body := cs2Get(t, "/matches?perPage=2&page=3")
+
+	assert.Equal(t, 200, status)
+	assert.Equal(t, []any{}, body["matches"])
+	assert.EqualValues(t, 4, body["total"])
+	assert.EqualValues(t, 2, body["totalPages"])
+	assert.EqualValues(t, 3, body["page"])
+}
+
+func TestCS2Controller_Matches_SemResultadosTotalPagesZero(t *testing.T) {
+	status, body := cs2Get(t, "/matches?event=empty-cup")
+
+	assert.Equal(t, 200, status)
+	assert.EqualValues(t, 0, body["total"])
+	assert.EqualValues(t, 0, body["totalPages"])
+	assert.Equal(t, []any{}, body["matches"])
+}
+
+func TestCS2Controller_Events(t *testing.T) {
+	status, body := cs2Get(t, "/events")
+
+	require.Equal(t, 200, status)
+	evs := body["events"].([]any)
+	require.Len(t, evs, 3)
+	e0 := evs[0].(map[string]any)
+	assert.Equal(t, "major", e0["slug"])
+	assert.Equal(t, "Singapore", e0["location"])
+	assert.EqualValues(t, 1000, e0["prizePool"])
+	assert.Equal(t, "USD", e0["currency"])
+	assert.Equal(t, "2026-12-01T10:00:00Z", e0["startsAt"])
+	assert.Equal(t, "empty-cup", evs[2].(map[string]any)["slug"])
+	assert.Nil(t, evs[2].(map[string]any)["startsAt"])
 }
 
 func TestCS2Controller_Matches_Erros(t *testing.T) {
@@ -121,10 +163,12 @@ func TestCS2Controller_Matches_Erros(t *testing.T) {
 	}{
 		{"/matches?event=nope", 404, "EVENT_NOT_FOUND"},
 		{"/matches?team=nope", 404, "TEAM_NOT_FOUND"},
-		{"/matches?limit=0", 422, "VALIDATION_ERROR"},
-		{"/matches?limit=201", 422, "VALIDATION_ERROR"},
-		{"/matches?limit=abc", 422, "VALIDATION_ERROR"},
-		{"/matches?offset=-1", 422, "VALIDATION_ERROR"},
+		{"/matches?perPage=0", 422, "VALIDATION_ERROR"},
+		{"/matches?perPage=101", 422, "VALIDATION_ERROR"},
+		{"/matches?perPage=abc", 422, "VALIDATION_ERROR"},
+		{"/matches?page=0", 422, "VALIDATION_ERROR"},
+		{"/matches?page=-1", 422, "VALIDATION_ERROR"},
+		{"/matches?page=x", 422, "VALIDATION_ERROR"},
 	}
 	get := cs2Getter(t)
 	for _, tt := range tests {
