@@ -98,3 +98,12 @@ func TestLoad_CORSOriginsCuringaEhRecusado(t *testing.T) {
 
 	assert.Error(t, err)
 }
+
+func TestLoad_LeCitoAPIKey(t *testing.T) {
+	setEnv(t, map[string]string{"DATABASE_URL": "postgres://x", "REDIS_ADDR": "localhost:6379", "CITO_API_KEY": "k"})
+
+	cfg, err := config.Load()
+
+	require.NoError(t, err)
+	assert.Equal(t, "k", cfg.CitoAPIKey)
+}
