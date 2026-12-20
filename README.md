@@ -101,6 +101,19 @@ Tabelas:
 
 Já importado: PGL Major Singapore 2026 completo (3 eventos, 32 equipes, 107 partidas, 208 mapas).
 
+## Consultar dados de CS2
+
+Com a API no ar (`make dev`, base `http://localhost:3000/api`). Estas rotas leem só o banco; não chamam a Cito.
+
+- `GET /events/:slug/standings`: classificação por faixa de colocação.
+  Ex: http://localhost:3000/api/events/pgl-major-singapore-2026/standings
+- `GET /matches?event=&team=&limit=&offset=`: histórico, mais recente primeiro, com mapas, placar e vencedor.
+  Ex: http://localhost:3000/api/matches?team=furia
+- `GET /teams/:slug`: equipe, vitórias/derrotas, colocações e partidas.
+  Ex: http://localhost:3000/api/teams/furia
+
+Campos de cada resposta: [docs/api-contract.md](docs/api-contract.md), seção CS2.
+
 ## Como testar
 
 Na raiz, backend e frontend juntos:
