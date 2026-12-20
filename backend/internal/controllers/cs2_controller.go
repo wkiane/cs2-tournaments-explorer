@@ -2,6 +2,7 @@ package controllers
 
 import (
 	"errors"
+	"math"
 	"strconv"
 	"time"
 
@@ -154,12 +155,12 @@ func intQuery(c fiber.Ctx, key string, def, min, max int) (int, bool) {
 }
 
 func (h *CS2Controller) Matches(c fiber.Ctx) error {
-	limit, ok1 := intQuery(c, "limit", 50, 1, 200)
-	offset, ok2 := intQuery(c, "offset", 0, 0, int(^uint(0)>>1))
+	page, ok1 := intQuery(c, "page", 1, 1, math.MaxInt32)
+	perPage, ok2 := intQuery(c, "perPage", 20, 1, 100)
 	if !ok1 || !ok2 {
-		return apiError(c, fiber.StatusUnprocessableEntity, "VALIDATION_ERROR", "limit deve estar entre 1 e 200 e offset deve ser >= 0")
+		return apiError(c, fiber.StatusUnprocessableEntity, "VALIDATION_ERROR", "page deve ser >= 1 e perPage deve estar entre 1 e 100")
 	}
-	f := models.MatchFilter{Limit: limit, Offset: offset}
+	f := models.MatchFilter{Limit: perPage, Offset: (page - 1) * perPage}
 	if slug := c.Query("event"); slug != "" {
 		ev, err := models.FindEventBySlug(h.DB, slug)
 		if done, err := notFound(c, err, "EVENT_NOT_FOUND", "evento não encontrado"); done {
@@ -178,7 +179,21 @@ func (h *CS2Controller) Matches(c fiber.Ctx) error {
 	if err != nil {
 		return err
 	}
-	return c.JSON(fiber.Map{"matches": toMatches(ms), "total": total})
+	return c.JSON(fiber.Map{"matches": toMatches(ms), "total": total, "page": page, "perPage": perPage,
+		"totalPages": (total + int64(perPage) - 1) / int64(perPage)})
+}
+
+func (h *CS2Controller) Events(c fiber.Ctx) error {
+	evs, err := models.ListEvents(h.DB)
+	if err != nil {
+		return err
+	}
+	out := make([]fiber.Map, len(evs))
+	for i, e := range evs {
+		out[i] = fiber.Map{"slug": e.Slug, "name": e.Name, "startsAt": utc(e.StartsAt), "endsAt": utc(e.EndsAt),
+			"location": e.Location, "prizePool": e.PrizePool, "currency": e.Currency}
+	}
+	return c.JSON(fiber.Map{"events": out})
 }
 
 type teamEventJSON struct {

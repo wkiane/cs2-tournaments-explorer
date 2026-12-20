@@ -30,6 +30,7 @@ func New(d Deps) *fiber.App {
 
 	if d.GORM != nil {
 		cs2 := &controllers.CS2Controller{DB: d.GORM}
+		api.Get("/events", cs2.Events)
 		api.Get("/events/:slug/standings", cs2.Standings)
 		api.Get("/matches", cs2.Matches)
 		api.Get("/teams/:slug", cs2.Team)

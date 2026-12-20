@@ -15,6 +15,13 @@ func FindEventBySlug(db *gorm.DB, slug string) (*Event, error) {
 	return &e, nil
 }
 
+// ListEvents devolve todos os eventos, mais recente primeiro (sem data por último), desempate por nome.
+func ListEvents(db *gorm.DB) ([]Event, error) {
+	evs := []Event{}
+	err := db.Order("starts_at DESC NULLS LAST, name").Find(&evs).Error
+	return evs, err
+}
+
 func FindTeamBySlug(db *gorm.DB, slug string) (*Team, error) {
 	var t Team
 	if err := db.Where("slug = ?", slug).First(&t).Error; err != nil {
