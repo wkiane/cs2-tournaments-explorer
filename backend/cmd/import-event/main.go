@@ -65,9 +65,10 @@ func main() {
 		total.Teams += st.Teams
 		total.Matches += st.Matches
 		total.Maps += st.Maps
+		total.Skipped += st.Skipped
 	}
-	fmt.Printf("chamadas à API: %d | respostas do cache: %d\neventos: %d | equipes: %d | partidas: %d | mapas: %d\n",
-		api.Calls, total.Cached, total.Events, total.Teams, total.Matches, total.Maps)
+	fmt.Printf("chamadas à API: %d | respostas do cache: %d\neventos: %d | equipes: %d | partidas: %d | mapas: %d | partidas puladas (TBD): %d\n",
+		api.Calls, total.Cached, total.Events, total.Teams, total.Matches, total.Maps, total.Skipped)
 	if runErr != nil {
 		log.Fatal(runErr)
 	}

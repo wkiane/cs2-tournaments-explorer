@@ -13,6 +13,9 @@ import (
 
 const DefaultBaseURL = "https://api.citoapi.com/api/v1"
 
+// maxRetryAfter: acima disso a cota está esgotada (ex. Retry-After até o próximo mês); falha em vez de esperar.
+const maxRetryAfter = 60 * time.Second
+
 var ErrCallLimit = errors.New("cito: limite de chamadas da execução atingido")
 
 type Client struct {
@@ -31,6 +34,9 @@ type Client struct {
 func (c *Client) Get(ctx context.Context, path string) ([]byte, error) {
 	body, status, wait, err := c.do(ctx, path)
 	if err == nil && status == http.StatusTooManyRequests {
+		if wait > maxRetryAfter {
+			return nil, fmt.Errorf("cito: cota da Cito esgotada (Retry-After %s)", wait)
+		}
 		if err = sleep(ctx, wait); err == nil {
 			body, status, _, err = c.do(ctx, path)
 		}

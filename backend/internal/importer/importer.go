@@ -28,6 +28,7 @@ type Importer struct {
 type Stats struct {
 	Fetched, Cached              int // respostas vindas da API / do cache
 	Events, Teams, Matches, Maps int
+	Skipped                      int // partidas sem os dois times definidos (TBD)
 }
 
 type teamJSON struct {
@@ -53,6 +54,7 @@ type matchesResp struct {
 		WinnerTeamID *string    `json:"winnerTeamId"`
 		Maps         []struct {
 			ID           string  `json:"id"`
+			Status       string  `json:"status"`
 			MapNumber    int     `json:"mapNumber"`
 			MapName      string  `json:"mapName"`
 			Team1Score   int     `json:"team1Score"`
@@ -62,7 +64,8 @@ type matchesResp struct {
 		} `json:"maps"`
 	} `json:"data"`
 	Meta struct {
-		Event struct {
+		HasNext bool `json:"hasNext"`
+		Event   struct {
 			ID        string     `json:"id"`
 			Name      string     `json:"name"`
 			Slug      string     `json:"slug"`
@@ -79,6 +82,9 @@ type matchesResp struct {
 }
 
 type participantsResp struct {
+	Meta struct {
+		HasNext bool `json:"hasNext"`
+	} `json:"meta"`
 	Data struct {
 		Teams []struct {
 			TeamID         string `json:"teamId"`
@@ -114,6 +120,9 @@ func (i *Importer) ImportEvent(ctx context.Context, slug string) (Stats, error) 
 	}
 	if err := json.Unmarshal(rawParts, &pr); err != nil {
 		return st, fmt.Errorf("importer: participants de %s inválido: %w", slug, err)
+	}
+	if mr.Meta.HasNext || pr.Meta.HasNext {
+		return st, fmt.Errorf("importer: %s tem mais páginas (meta.hasNext); o importador não pagina", slug)
 	}
 	if mr.Meta.Event.ID == "" {
 		return st, fmt.Errorf("importer: evento %s sem meta.event na resposta", slug)
@@ -154,7 +163,8 @@ func (i *Importer) ImportEvent(ctx context.Context, slug string) (Stats, error) 
 
 		for _, m := range mr.Data {
 			if m.Team1 == nil || m.Team2 == nil {
-				continue // chave ainda sem os dois times definidos (TBD): nada a gravar
+				st.Skipped++ // chave ainda sem os dois times definidos (TBD): nada a gravar
+				continue
 			}
 			for _, t := range []*teamJSON{m.Team1, m.Team2} {
 				if err := upsertTeam(t); err != nil {
@@ -169,6 +179,9 @@ func (i *Importer) ImportEvent(ctx context.Context, slug string) (Stats, error) 
 			}
 			st.Matches++
 			for _, mp := range m.Maps {
+				if mp.Status != "completed" {
+					continue // ex. "map_not_played": sem placar nem vencedor
+				}
 				err := models.UpsertMatchMap(tx, &models.MatchMap{ExternalID: mp.ID, MatchID: match.ID,
 					MapNumber: mp.MapNumber, MapName: mp.MapName, Team1Score: mp.Team1Score, Team2Score: mp.Team2Score,
 					WinnerTeamID: optID(mp.WinnerTeamID), PickTeamID: optID(mp.PickTeamID)})
@@ -219,6 +232,12 @@ func (i *Importer) fetch(ctx context.Context, path string, st *Stats) ([]byte, e
 	body, err := i.API.Get(ctx, path)
 	if err != nil {
 		return nil, err
+	}
+	var ok struct {
+		Success bool `json:"success"`
+	}
+	if err := json.Unmarshal(body, &ok); err != nil || !ok.Success {
+		return nil, fmt.Errorf("importer: resposta de %s sem success:true", path)
 	}
 	if err := models.SaveRaw(i.DB, path, string(body)); err != nil {
 		return nil, err
