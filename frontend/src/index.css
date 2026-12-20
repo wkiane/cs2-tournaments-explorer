@@ -1,7 +1,13 @@
 @import 'tailwindcss';
 
 @theme {
-  --font-sans: 'Inter', ui-sans-serif, system-ui, sans-serif;
+  --font-sans: 'Barlow', 'Inter', ui-sans-serif, system-ui, sans-serif;
+  --font-display: 'Barlow Condensed', 'Arial Narrow', sans-serif;
+  --color-arena: #0d1219;
+  --color-panel: #161d29;
+  --color-line: #263044;
+  --color-gold: #f0b94a;
+  --color-mist: #93a1b8;
   --color-paper: #e9eef0;
   --color-ink: #13222c;
   --color-ok: #1c7a57;
