@@ -3,7 +3,9 @@ package middleware
 import (
 	"context"
 	"fmt"
+	"math"
 	"net/http"
+	"net/netip"
 	"strconv"
 	"time"
 
@@ -16,6 +18,33 @@ const (
 	rateLimitTimeout = time.Second
 	ttlMargin        = time.Minute
 )
+
+// checkScript é atômico: só incrementa (e aplica o TTL) se nenhuma janela estiver no limite,
+// então requisições bloqueadas não gastam cota. Devolve 1 para cada janela que bloqueou.
+var checkScript = redis.NewScript(`
+local blocked, any = {}, false
+for i = 1, 3 do
+  local n = tonumber(redis.call('GET', KEYS[i]) or '0')
+  if n >= tonumber(ARGV[i]) then blocked[i] = 1; any = true else blocked[i] = 0 end
+end
+if not any then
+  for i = 1, 3 do
+    redis.call('INCR', KEYS[i])
+    redis.call('EXPIRE', KEYS[i], ARGV[3 + i])
+  end
+end
+return blocked
+`)
+
+// rateLimitIP agrupa IPv6 por /64 (um cliente costuma ter o bloco inteiro).
+func rateLimitIP(ip string) string {
+	a, err := netip.ParseAddr(ip)
+	if err != nil || a.Is4() || a.Is4In6() {
+		return ip
+	}
+	p, _ := a.Prefix(64)
+	return p.String()
+}
 
 type RateLimitConfig struct {
 	Redis                           *redis.Client
@@ -49,7 +78,10 @@ func RateLimit(cfg RateLimitConfig) fiber.Handler {
 		day := now.Format("2006-01-02")
 		endMin := now.Truncate(time.Minute).Add(time.Minute)
 		endDay := now.Truncate(24 * time.Hour).Add(24 * time.Hour)
-		ip := c.IP()
+		if cfg.Redis == nil {
+			return RateLimitUnavailable()(c)
+		}
+		ip := rateLimitIP(c.IP())
 		type window struct {
 			key, name string
 			limit     int
@@ -63,13 +95,17 @@ func RateLimit(cfg RateLimitConfig) fiber.Handler {
 
 		ctx, cancel := context.WithTimeout(c.Context(), rateLimitTimeout)
 		defer cancel()
-		pipe := cfg.Redis.Pipeline()
-		incrs := make([]*redis.IntCmd, len(ws))
+		keys := make([]string, len(ws))
+		args := make([]any, 0, 2*len(ws))
 		for i, w := range ws {
-			incrs[i] = pipe.Incr(ctx, w.key)
-			pipe.Expire(ctx, w.key, w.end.Sub(now)+ttlMargin)
+			keys[i] = w.key
+			args = append(args, w.limit)
 		}
-		if _, err := pipe.Exec(ctx); err != nil {
+		for _, w := range ws {
+			args = append(args, int((w.end.Sub(now) + ttlMargin).Seconds()))
+		}
+		blocked, err := checkScript.Run(ctx, cfg.Redis, keys, args...).Int64Slice()
+		if err != nil || len(blocked) != len(ws) {
 			log.Errorf("rate limit: %v", err)
 			return RateLimitUnavailable()(c)
 		}
@@ -77,17 +113,15 @@ func RateLimit(cfg RateLimitConfig) fiber.Handler {
 		var retry time.Duration
 		msg := ""
 		for i, w := range ws {
-			if incrs[i].Val() > int64(w.limit) {
-				if msg == "" {
-					msg = "limite de perguntas " + w.name + " atingido"
-				}
-				retry = max(retry, w.end.Sub(now))
+			if blocked[i] == 1 && w.end.Sub(now) > retry {
+				retry = w.end.Sub(now)
+				msg = "limite de perguntas " + w.name + " atingido"
 			}
 		}
 		if msg == "" {
 			return c.Next()
 		}
-		secs := max(int(retry.Seconds()+0.999999), 1)
+		secs := max(int(math.Ceil(retry.Seconds())), 1)
 		c.Set(fiber.HeaderRetryAfter, strconv.Itoa(secs))
 		return rateLimitError(c, http.StatusTooManyRequests, "RATE_LIMITED", msg)
 	}
