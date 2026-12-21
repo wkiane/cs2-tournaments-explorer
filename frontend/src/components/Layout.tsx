@@ -13,6 +13,7 @@ export default function Layout() {
           <span className="mr-4 py-3 font-display text-2xl font-extrabold text-gold">CS2 Majors</span>
           <NavLink to="/" end className={link}>Classificação</NavLink>
           <NavLink to="/matches" className={link}>Partidas</NavLink>
+          <NavLink to="/chat" className={link}>Chat</NavLink>
         </nav>
       </header>
       <main className="mx-auto max-w-4xl px-4 py-8">
