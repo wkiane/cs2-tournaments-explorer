@@ -27,6 +27,6 @@ install:
 	@[ -d frontend/node_modules ] || ( cd frontend && npm install )
 
 ## make test: testes do backend e do frontend
-test: services
+test: services install
 	cd backend && $(MAKE) --no-print-directory test
 	cd frontend && npm test
