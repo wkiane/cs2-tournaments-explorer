@@ -136,3 +136,43 @@ Respostas:
 - `404` `TEAM_NOT_FOUND`: slug inexistente
 
 Regras: `record` conta séries (partidas), não mapas; partida sem vencedor não conta. `events` ordenado por `startsAt` desc do evento. `matches` na mesma ordem de `GET /matches`, sem paginação (para lista paginada, use `GET /matches?team=:slug`). Jogadores ainda não existem no banco: fora desta versão.
+
+---
+
+## Chat (agente com ferramentas sobre os dados CS2)
+
+### POST /chat
+
+Responde perguntas em linguagem natural sobre os dados importados. O backend chama um LLM (OpenCode, API compatível com OpenAI) que pode consultar ferramentas só de leitura sobre o banco. Sem estado no servidor: o frontend guarda o histórico e reenvia a cada pergunta.
+
+Request:
+```json
+{
+  "sessionId": "string, obrigatório, 1-64, [A-Za-z0-9-]; gerado pelo front por conversa (ex: crypto.randomUUID())",
+  "messages": [
+    { "role": "user | assistant, obrigatório", "content": "string, obrigatório, 1-2000 caracteres" }
+  ]
+}
+```
+- `messages`: 1-20 itens; o último tem `role: "user"`.
+
+Respostas:
+- `200`:
+  ```json
+  {
+    "reply": "A final do PGL Major Singapore 2026 terminou FURIA 3x1 Natus Vincere.",
+    "toolCalls": [
+      { "name": "list_events", "input": {} },
+      { "name": "search_matches", "input": { "event": "pgl-major-singapore-2026", "stage": "Grand final" } }
+    ]
+  }
+  ```
+  - `toolCalls`: ferramentas chamadas nesta resposta, na ordem; `[]` se nenhuma. `input` é o objeto de argumentos.
+- `422` `VALIDATION_ERROR`: corpo inválido (regras acima)
+- `503` `AI_UNAVAILABLE`: chave do LLM não configurada
+- `502` `AI_ERROR`: o LLM falhou, recusou a chave, ou estourou o limite de 5 iterações de ferramentas
+
+Regras:
+- Ferramentas disponíveis ao modelo: `list_events`, `get_standings(event)`, `search_matches(event?, team?, stage?, limit?)`, `get_team(team)`. Só leitura.
+- Timeout total da requisição: 60s.
+- Mensagens de erro não expõem a chave nem o corpo da resposta do LLM.
