@@ -1,0 +1,204 @@
+package models_test
+
+import (
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+	"gorm.io/gorm"
+
+	"github.com/willa/claude_tempplate/backend/internal/models"
+	"github.com/willa/claude_tempplate/backend/internal/testutil"
+)
+
+const missingID = "00000000-0000-4000-8000-000000000000"
+
+func TestCreateConversation(t *testing.T) {
+	db := testutil.DB(t)
+
+	c, err := models.CreateConversation(db)
+
+	require.NoError(t, err)
+	assert.Len(t, c.ID, 36)
+	assert.Equal(t, "Nova conversa", c.Title)
+	assert.False(t, c.CreatedAt.IsZero())
+}
+
+func TestListConversations_OrdemELimite(t *testing.T) {
+	db := testutil.DB(t)
+	base := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	mk := func(created, updated time.Time) string {
+		c, err := models.CreateConversation(db)
+		require.NoError(t, err)
+		require.NoError(t, db.Model(c).Updates(map[string]any{"created_at": created, "updated_at": updated}).Error)
+		return c.ID
+	}
+	old := mk(base, base)
+	tieOlder := mk(base.Add(time.Hour), base.Add(5*time.Hour))
+	tieNewer := mk(base.Add(2*time.Hour), base.Add(5*time.Hour))
+
+	got, err := models.ListConversations(db)
+
+	require.NoError(t, err)
+	require.Len(t, got, 3)
+	assert.Equal(t, []string{tieNewer, tieOlder, old}, []string{got[0].ID, got[1].ID, got[2].ID})
+
+	for range 101 {
+		_, err := models.CreateConversation(db)
+		require.NoError(t, err)
+	}
+	got, err = models.ListConversations(db)
+	require.NoError(t, err)
+	assert.Len(t, got, 100)
+}
+
+func TestListConversations_Vazio(t *testing.T) {
+	db := testutil.DB(t)
+	require.NoError(t, db.Exec("DELETE FROM conversations").Error)
+
+	got, err := models.ListConversations(db)
+
+	require.NoError(t, err)
+	assert.NotNil(t, got)
+	assert.Empty(t, got)
+}
+
+func TestFindConversation_NaoEncontrado(t *testing.T) {
+	db := testutil.DB(t)
+
+	for _, id := range []string{missingID, "abc", ""} {
+		_, err := models.FindConversation(db, id)
+		assert.ErrorIs(t, err, gorm.ErrRecordNotFound, id)
+	}
+}
+
+func TestAddExchange_GravaParEAtualizaTitulo(t *testing.T) {
+	db := testutil.DB(t)
+	c, _ := models.CreateConversation(db)
+
+	got, msgs, err := models.AddExchange(db, c.ID, "Quanto foi a final?", "3x1", `[{"name":"list_events","input":{}}]`)
+
+	require.NoError(t, err)
+	assert.Equal(t, "Quanto foi a final?", got.Title)
+	require.Len(t, msgs, 2)
+	assert.Equal(t, "user", msgs[0].Role)
+	assert.Equal(t, "Quanto foi a final?", msgs[0].Content)
+	assert.Equal(t, "[]", msgs[0].ToolCalls)
+	assert.Equal(t, "assistant", msgs[1].Role)
+	assert.Equal(t, "3x1", msgs[1].Content)
+	assert.JSONEq(t, `[{"name":"list_events","input":{}}]`, msgs[1].ToolCalls)
+	assert.Less(t, msgs[0].ID, msgs[1].ID)
+
+	// segunda pergunta não muda o título
+	got, _, err = models.AddExchange(db, c.ID, "outra", "ok", "[]")
+	require.NoError(t, err)
+	assert.Equal(t, "Quanto foi a final?", got.Title)
+}
+
+func TestAddExchange_TituloCortaEm60Runas(t *testing.T) {
+	db := testutil.DB(t)
+	c, _ := models.CreateConversation(db)
+	q := strings.Repeat("é", 61)
+
+	got, _, err := models.AddExchange(db, c.ID, q, "r", "[]")
+
+	require.NoError(t, err)
+	assert.Equal(t, strings.Repeat("é", 60)+"…", got.Title)
+
+	c2, _ := models.CreateConversation(db)
+	got, _, err = models.AddExchange(db, c2.ID, strings.Repeat("é", 60), "r", "[]")
+	require.NoError(t, err)
+	assert.Equal(t, strings.Repeat("é", 60), got.Title)
+}
+
+func TestAddExchange_AtualizaUpdatedAt(t *testing.T) {
+	db := testutil.DB(t)
+	c, _ := models.CreateConversation(db)
+	past := time.Date(2020, 1, 1, 0, 0, 0, 0, time.UTC)
+	require.NoError(t, db.Model(c).Update("updated_at", past).Error)
+
+	got, _, err := models.AddExchange(db, c.ID, "q", "r", "[]")
+
+	require.NoError(t, err)
+	assert.True(t, got.UpdatedAt.After(past))
+}
+
+func TestAddExchange_NaoEncontrado(t *testing.T) {
+	db := testutil.DB(t)
+
+	_, _, err := models.AddExchange(db, missingID, "q", "r", "[]")
+
+	assert.ErrorIs(t, err, gorm.ErrRecordNotFound)
+}
+
+func TestConversationMessages_OrdemAsc(t *testing.T) {
+	db := testutil.DB(t)
+	c, _ := models.CreateConversation(db)
+	_, _, err := models.AddExchange(db, c.ID, "q1", "r1", "[]")
+	require.NoError(t, err)
+	_, _, err = models.AddExchange(db, c.ID, "q2", "r2", "[]")
+	require.NoError(t, err)
+
+	msgs, err := models.ConversationMessages(db, c.ID, 0)
+
+	require.NoError(t, err)
+	var contents []string
+	for _, m := range msgs {
+		contents = append(contents, m.Content)
+	}
+	assert.Equal(t, []string{"q1", "r1", "q2", "r2"}, contents)
+}
+
+func TestConversationMessages_UltimasN(t *testing.T) {
+	db := testutil.DB(t)
+	c, _ := models.CreateConversation(db)
+	for _, q := range []string{"q1", "q2", "q3"} {
+		_, _, err := models.AddExchange(db, c.ID, q, "r", "[]")
+		require.NoError(t, err)
+	}
+
+	msgs, err := models.ConversationMessages(db, c.ID, 3)
+
+	require.NoError(t, err)
+	var contents []string
+	for _, m := range msgs {
+		contents = append(contents, m.Content)
+	}
+	assert.Equal(t, []string{"r", "q3", "r"}, contents)
+}
+
+func TestConversationMessages_Vazia(t *testing.T) {
+	db := testutil.DB(t)
+	c, _ := models.CreateConversation(db)
+
+	msgs, err := models.ConversationMessages(db, c.ID, 0)
+
+	require.NoError(t, err)
+	assert.NotNil(t, msgs)
+	assert.Empty(t, msgs)
+}
+
+func TestDeleteConversation_ApagaMensagensEmCascata(t *testing.T) {
+	db := testutil.DB(t)
+	c, _ := models.CreateConversation(db)
+	_, _, err := models.AddExchange(db, c.ID, "q", "r", "[]")
+	require.NoError(t, err)
+
+	require.NoError(t, models.DeleteConversation(db, c.ID))
+
+	_, err = models.FindConversation(db, c.ID)
+	assert.ErrorIs(t, err, gorm.ErrRecordNotFound)
+	var n int64
+	db.Table("chat_messages").Where("conversation_id = ?", c.ID).Count(&n)
+	assert.Zero(t, n)
+}
+
+func TestDeleteConversation_NaoEncontrado(t *testing.T) {
+	db := testutil.DB(t)
+
+	for _, id := range []string{missingID, "abc"} {
+		assert.ErrorIs(t, models.DeleteConversation(db, id), gorm.ErrRecordNotFound, id)
+	}
+}
