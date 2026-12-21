@@ -34,7 +34,7 @@ var toolDefs = []toolDef{
 	{name: "list_events", desc: "Lista os eventos (campeonatos) disponíveis, mais recente primeiro."},
 	{name: "get_standings", desc: "Classificação final de um evento, com colocação e premiação.",
 		props: map[string]any{"event": str("slug do evento, obtido em list_events")}, required: []string{"event"}},
-	{name: "search_matches", desc: "Busca partidas, mais recente primeiro, com placar e mapas.",
+	{name: "search_matches", desc: "Busca partidas, mais recente primeiro, com placar e mapas. Cada mapa tem score (ordem team1-team2), winner e pickedBy (slugs; \"decider\" = mapa decisivo, sem pick).",
 		props: map[string]any{
 			"event": str("slug do evento"),
 			"team":  str("slug da equipe"),
@@ -132,6 +132,14 @@ func standings(db *gorm.DB, slug string) (any, error) {
 	return map[string]any{"event": ev.Name, "standings": out}, nil
 }
 
+// mapOut é struct (não map) para manter a ordem das chaves no JSON.
+type mapOut struct {
+	Map      string `json:"map"`
+	Score    string `json:"score"`
+	Winner   string `json:"winner,omitempty"`
+	PickedBy string `json:"pickedBy"`
+}
+
 func searchMatches(db *gorm.DB, event, team, stage string, limit *int) (any, error) {
 	n := defaultLimit
 	if limit != nil {
@@ -161,9 +169,18 @@ func searchMatches(db *gorm.DB, event, team, stage string, limit *int) (any, err
 	}
 	out := make([]map[string]any, len(ms))
 	for i, m := range ms {
-		maps := make([]string, len(m.Maps))
+		slug := map[uint]string{m.Team1ID: m.Team1.Slug, m.Team2ID: m.Team2.Slug}
+		maps := make([]mapOut, len(m.Maps))
 		for j, mm := range m.Maps {
-			maps[j] = fmt.Sprintf("%s %d-%d", mm.MapName, mm.Team1Score, mm.Team2Score)
+			picked := "decider"
+			if mm.PickTeamID != nil {
+				picked = slug[*mm.PickTeamID]
+			}
+			// score na ordem team1-team2; winner e pickedBy são slugs
+			maps[j] = mapOut{Map: mm.MapName, Score: fmt.Sprintf("%d-%d", mm.Team1Score, mm.Team2Score), PickedBy: picked}
+			if mm.WinnerTeamID != nil {
+				maps[j].Winner = slug[*mm.WinnerTeamID]
+			}
 		}
 		row := map[string]any{"event": m.Event.Name, "stage": m.StageName, "team1": m.Team1.Name, "team2": m.Team2.Name,
 			"score": fmt.Sprintf("%dx%d", m.Team1Score, m.Team2Score), "bestOf": m.BestOf, "maps": maps}

@@ -44,7 +44,8 @@ func TestRunTool_SearchMatches(t *testing.T) {
 	assert.Contains(t, out, `"team1":"A"`)
 	assert.Contains(t, out, `"score":"2x1"`)
 	assert.Contains(t, out, `"winner":"A"`)
-	assert.Contains(t, out, "Dust2")
+	assert.Contains(t, out, `{"map":"Dust2","score":"13-5","winner":"a","pickedBy":"b"}`)
+	assert.Contains(t, out, `{"map":"Mirage","score":"10-13","winner":"b","pickedBy":"decider"}`)
 }
 
 func TestRunTool_SearchMatches_LimitePadraoEMaximo(t *testing.T) {
@@ -123,6 +124,8 @@ func TestRunTool_VencedorForaDosDoisTimesEhOmitido(t *testing.T) {
 
 	out := agent.RunTool(context.Background(), db, "search_matches", `{"event":"major","team":"b"}`)
 
-	assert.Contains(t, out, `"total":1`)
-	assert.NotContains(t, out, "winner")
+	var r struct{ Matches []map[string]any }
+	require.NoError(t, json.Unmarshal([]byte(out), &r))
+	require.Len(t, r.Matches, 1)
+	assert.NotContains(t, r.Matches[0], "winner") // o winner dos mapas fica em maps[]
 }

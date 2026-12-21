@@ -116,7 +116,7 @@ func TestLoad_LeConfigDoLLM(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, cfg.OpenCodeAPIKey)
 	assert.Equal(t, "https://opencode.ai/inference/go/openai/v1", cfg.OpenCodeBaseURL)
-	assert.Equal(t, "hy4-flash", cfg.LLMModel)
+	assert.Equal(t, "glm-5.3-flash", cfg.LLMModel)
 
 	setEnv(t, map[string]string{"DATABASE_URL": "postgres://x", "REDIS_ADDR": "localhost:6379",
 		"OPENCODE_API_KEY": "k", "OPENCODE_BASE_URL": "http://llm.test", "LLM_MODEL": "m"})
