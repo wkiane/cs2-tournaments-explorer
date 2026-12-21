@@ -11,6 +11,8 @@ import (
 const (
 	defaultPort        = "3000"
 	defaultCORSOrigins = "http://localhost:5173"
+	defaultLLMBaseURL  = "https://opencode.ai/inference/go/openai/v1"
+	defaultLLMModel    = "hy4-flash"
 )
 
 type Config struct {
@@ -20,6 +22,10 @@ type Config struct {
 	RedisPrefix string
 	CORSOrigins []string
 	CitoAPIKey  string
+
+	OpenCodeAPIKey  string // vazia = chat responde 503
+	OpenCodeBaseURL string
+	LLMModel        string
 }
 
 // Load monta a Config a partir do ambiente. DATABASE_URL e REDIS_ADDR são obrigatórias.
@@ -31,6 +37,10 @@ func Load() (*Config, error) {
 		RedisPrefix: os.Getenv("REDIS_PREFIX"),
 		CORSOrigins: splitList(os.Getenv("CORS_ORIGINS")),
 		CitoAPIKey:  os.Getenv("CITO_API_KEY"),
+
+		OpenCodeAPIKey:  os.Getenv("OPENCODE_API_KEY"),
+		OpenCodeBaseURL: getenv("OPENCODE_BASE_URL", defaultLLMBaseURL),
+		LLMModel:        getenv("LLM_MODEL", defaultLLMModel),
 	}
 	if len(cfg.CORSOrigins) == 0 {
 		cfg.CORSOrigins = []string{defaultCORSOrigins}
