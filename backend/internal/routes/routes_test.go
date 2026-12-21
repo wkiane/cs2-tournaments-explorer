@@ -7,14 +7,20 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/gofiber/fiber/v3"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/willa/claude_tempplate/backend/internal/agent"
 	"github.com/willa/claude_tempplate/backend/internal/controllers"
+	"github.com/willa/claude_tempplate/backend/internal/database"
+	"github.com/willa/claude_tempplate/backend/internal/middleware"
 	"github.com/willa/claude_tempplate/backend/internal/routes"
 	"github.com/willa/claude_tempplate/backend/internal/testutil"
 )
@@ -89,7 +95,7 @@ func TestRoutes_HealthDegradadoMantemCORS(t *testing.T) {
 
 func TestRoutes_ConversasSemChaveDoLLM(t *testing.T) {
 	up := controllers.PingerFunc(func(context.Context) error { return nil })
-	app := routes.New(routes.Deps{DB: up, Redis: up, GORM: testutil.DB(t)})
+	app := routes.New(routes.Deps{DB: up, Redis: up, GORM: testutil.DB(t), RateLimit: realLimiter(t, 10)})
 
 	resp, body := do(t, app, httptest.NewRequest(http.MethodPost, "/api/conversations", nil))
 	require.Equal(t, http.StatusCreated, resp.StatusCode)
@@ -103,4 +109,61 @@ func TestRoutes_ConversasSemChaveDoLLM(t *testing.T) {
 
 	resp, _ = do(t, app, httptest.NewRequest(http.MethodPost, "/api/chat", nil))
 	assert.Equal(t, http.StatusNotFound, resp.StatusCode)
+}
+
+func realLimiter(t *testing.T, perMin int) fiber.Handler {
+	t.Helper()
+	rdb := database.ConnectRedis(os.Getenv("REDIS_ADDR"))
+	prefix := "test_rl_routes_" + strconv.FormatInt(time.Now().UnixNano(), 36)
+	t.Cleanup(func() {
+		keys, _ := rdb.Keys(t.Context(), prefix+":*").Result()
+		if len(keys) > 0 {
+			rdb.Del(t.Context(), keys...)
+		}
+		rdb.Close()
+	})
+	return middleware.RateLimit(middleware.RateLimitConfig{
+		Redis: rdb, Prefix: prefix, PerMinute: perMin, PerDay: 100, GlobalPerDay: 100,
+	})
+}
+
+type countingRunner struct{ calls int }
+
+func (r *countingRunner) Run(context.Context, string, []agent.Message) (*agent.Result, error) {
+	r.calls++
+	return &agent.Result{Reply: "ok"}, nil
+}
+
+func TestRoutes_MensagensEstouradoDa429AntesDoLLMEDo404(t *testing.T) {
+	up := controllers.PingerFunc(func(context.Context) error { return nil })
+	runner := &countingRunner{}
+	app := routes.New(routes.Deps{DB: up, Redis: up, GORM: testutil.DB(t), Chat: runner,
+		RateLimit: realLimiter(t, 1), CORSOrigins: []string{frontOrigin}})
+	send := func(id string) (*http.Response, string) {
+		req := httptest.NewRequest(http.MethodPost, "/api/conversations/"+id+"/messages", strings.NewReader(`{"content":"oi"}`))
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Origin", frontOrigin)
+		return do(t, app, req)
+	}
+	// a primeira conta mesmo sendo 404
+	resp, _ := send("00000000-0000-4000-8000-000000000000")
+	require.Equal(t, http.StatusNotFound, resp.StatusCode)
+
+	resp, body := send("00000000-0000-4000-8000-000000000000")
+
+	assert.Equal(t, http.StatusTooManyRequests, resp.StatusCode)
+	assert.Contains(t, body, "RATE_LIMITED")
+	assert.NotEmpty(t, resp.Header.Get("Retry-After"))
+	assert.Contains(t, resp.Header.Get("Access-Control-Expose-Headers"), "Retry-After")
+	assert.Zero(t, runner.calls)
+}
+
+func TestRoutes_MensagensSemRedisFalhaFechado(t *testing.T) {
+	up := controllers.PingerFunc(func(context.Context) error { return nil })
+	app := routes.New(routes.Deps{DB: up, Redis: up, GORM: testutil.DB(t), Chat: &countingRunner{}})
+
+	resp, body := do(t, app, httptest.NewRequest(http.MethodPost, "/api/conversations/x/messages", strings.NewReader(`{"content":"oi"}`)))
+
+	assert.Equal(t, http.StatusServiceUnavailable, resp.StatusCode)
+	assert.Contains(t, body, "RATE_LIMIT_UNAVAILABLE")
 }

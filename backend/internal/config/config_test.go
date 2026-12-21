@@ -126,3 +126,39 @@ func TestLoad_LeConfigDoLLM(t *testing.T) {
 	assert.Equal(t, "http://llm.test", cfg.OpenCodeBaseURL)
 	assert.Equal(t, "m", cfg.LLMModel)
 }
+
+func TestLoad_LimitesDoChat(t *testing.T) {
+	base := map[string]string{"DATABASE_URL": "postgres://x", "REDIS_ADDR": "localhost:6379"}
+
+	setEnv(t, base)
+	cfg, err := config.Load()
+	require.NoError(t, err)
+	assert.Equal(t, 10, cfg.ChatLimitPerMinute)
+	assert.Equal(t, 200, cfg.ChatLimitPerDay)
+	assert.Equal(t, 1000, cfg.ChatLimitGlobalPerDay)
+
+	setEnv(t, base)
+	t.Setenv("CHAT_LIMIT_PER_MINUTE", "3")
+	t.Setenv("CHAT_LIMIT_PER_DAY", "4")
+	t.Setenv("CHAT_LIMIT_GLOBAL_PER_DAY", "5")
+	cfg, err = config.Load()
+	require.NoError(t, err)
+	assert.Equal(t, 3, cfg.ChatLimitPerMinute)
+	assert.Equal(t, 4, cfg.ChatLimitPerDay)
+	assert.Equal(t, 5, cfg.ChatLimitGlobalPerDay)
+}
+
+func TestLoad_LimitesDoChatInvalidosDaoErro(t *testing.T) {
+	for _, key := range []string{"CHAT_LIMIT_PER_MINUTE", "CHAT_LIMIT_PER_DAY", "CHAT_LIMIT_GLOBAL_PER_DAY"} {
+		for _, v := range []string{"0", "-1", "abc", "1.5"} {
+			t.Run(key+"="+v, func(t *testing.T) {
+				setEnv(t, map[string]string{"DATABASE_URL": "postgres://x", "REDIS_ADDR": "localhost:6379"})
+				t.Setenv(key, v)
+
+				_, err := config.Load()
+
+				assert.Error(t, err)
+			})
+		}
+	}
+}
