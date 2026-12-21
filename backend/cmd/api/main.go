@@ -8,7 +8,9 @@ import (
 
 	"github.com/joho/godotenv"
 
+	"github.com/willa/claude_tempplate/backend/internal/agent"
 	"github.com/willa/claude_tempplate/backend/internal/config"
+	"github.com/willa/claude_tempplate/backend/internal/controllers"
 	"github.com/willa/claude_tempplate/backend/internal/database"
 	"github.com/willa/claude_tempplate/backend/internal/routes"
 )
@@ -31,11 +33,17 @@ func main() {
 	rdb := database.ConnectRedis(cfg.RedisAddr)
 	defer rdb.Close()
 
+	var chat controllers.ChatRunner // nil sem chave: a rota responde 503
+	if cfg.OpenCodeAPIKey != "" {
+		chat = agent.New(agent.NewOpenAI(cfg.OpenCodeBaseURL, cfg.OpenCodeAPIKey, cfg.LLMModel), db)
+	}
+
 	app := routes.New(routes.Deps{
 		DB:          database.PostgresPinger{DB: db},
 		Redis:       database.RedisPinger{Client: rdb},
 		CORSOrigins: cfg.CORSOrigins,
 		GORM:        db,
+		Chat:        chat,
 	})
 
 	go func() {

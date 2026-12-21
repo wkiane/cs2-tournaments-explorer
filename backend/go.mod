@@ -5,6 +5,7 @@ go 1.27.4
 require (
 	github.com/gofiber/fiber/v3 v3.8.0
 	github.com/joho/godotenv v1.5.1
+	github.com/openai/openai-go/v3 v3.111.0
 	github.com/redis/go-redis/v9 v9.24.1
 	github.com/stretchr/testify v1.12.1
 	gorm.io/driver/postgres v1.6.3
@@ -27,7 +28,6 @@ require (
 	github.com/mattn/go-colorable v0.1.16 // indirect
 	github.com/mattn/go-isatty v0.0.24 // indirect
 	github.com/molecule-man/go-brrr v1.3.2-0.20261101111244-7f3bd1ff320b // indirect
-	github.com/openai/openai-go/v3 v3.111.0 // indirect
 	github.com/philhofer/fwd v1.2.1 // indirect
 	github.com/tidwall/gjson v1.20.6 // indirect
 	github.com/tidwall/match v1.1.1 // indirect

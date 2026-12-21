@@ -45,8 +45,6 @@ func postChat(t *testing.T, r controllers.ChatRunner, body string) (int, map[str
 	return resp.StatusCode, out
 }
 
-func errCode(body map[string]any) string { return body["error"].(map[string]any)["code"].(string) }
-
 func TestChatController_Create_200(t *testing.T) {
 	f := &fakeRunner{res: &agent.Result{Reply: "FURIA 3x1", ToolCalls: []agent.ToolCall{{Name: "list_events", Input: json.RawMessage(`{}`)}}}}
 
