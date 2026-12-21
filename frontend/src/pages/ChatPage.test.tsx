@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import ChatPage from './ChatPage';
@@ -56,5 +56,57 @@ describe('ChatPage', () => {
     expect(await screen.findByLabelText('Sua pergunta')).toBeEnabled();
     expect(screen.queryByText('Consultando os dados…')).not.toBeInTheDocument();
     expect(screen.queryByText('pendente')).not.toBeInTheDocument();
+  });
+
+  it('429: contagem regressiva, bloqueia Enviar em qualquer conversa e libera no fim', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      vi.mocked(svc.sendMessage).mockRejectedValueOnce(new ApiError(429, 'RATE_LIMITED', 'Limite por minuto atingido', 3));
+      setup();
+      await userEvent.type(await screen.findByLabelText('Sua pergunta'), 'rápido demais{Enter}');
+      expect(await screen.findByText(/Tente de novo em 3 s/)).toBeInTheDocument();
+      expect(screen.getByText('Limite por minuto atingido')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Tentar de novo' })).toBeDisabled();
+
+      // Troca de conversa: aviso some, mas o envio segue bloqueado.
+      await userEvent.click(screen.getByRole('link', { name: /Conversa b/ }));
+      expect(screen.queryByText(/Tente de novo em/)).not.toBeInTheDocument();
+      expect(await screen.findByLabelText('Sua pergunta')).toBeDisabled();
+
+      for (let i = 0; i < 3; i++) await act(() => vi.advanceTimersByTimeAsync(1000));
+      expect(screen.getByLabelText('Sua pergunta')).toBeEnabled();
+
+      await userEvent.click(screen.getByRole('link', { name: /Conversa a/ }));
+      const retry = await screen.findByRole('button', { name: 'Tentar de novo' });
+      expect(retry).toBeEnabled();
+      vi.mocked(svc.sendMessage).mockRejectedValueOnce(new ApiError(502, 'AI_ERROR', 'x'));
+      await userEvent.click(retry);
+      expect(svc.sendMessage).toHaveBeenLastCalledWith('a', 'rápido demais');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('429 sem Retry-After usa 60 s (1 min)', async () => {
+    vi.mocked(svc.sendMessage).mockRejectedValueOnce(new ApiError(429, 'RATE_LIMITED', 'x'));
+    setup();
+    await userEvent.type(await screen.findByLabelText('Sua pergunta'), 'oi{Enter}');
+    expect(await screen.findByText(/Tente de novo em 1 min/)).toBeInTheDocument();
+  });
+
+  it('429 longo aparece em horas e minutos', async () => {
+    vi.mocked(svc.sendMessage).mockRejectedValueOnce(new ApiError(429, 'RATE_LIMITED', 'x', 5400));
+    setup();
+    await userEvent.type(await screen.findByLabelText('Sua pergunta'), 'oi{Enter}');
+    expect(await screen.findByText(/Tente de novo em 1 h 30 min/)).toBeInTheDocument();
+  });
+
+  it('503 RATE_LIMIT_UNAVAILABLE tem mensagem própria e mantém o retry habilitado', async () => {
+    vi.mocked(svc.sendMessage).mockRejectedValueOnce(new ApiError(503, 'RATE_LIMIT_UNAVAILABLE', 'x'));
+    setup();
+    await userEvent.type(await screen.findByLabelText('Sua pergunta'), 'oi{Enter}');
+    expect(await screen.findByText('Chat temporariamente indisponível, tente mais tarde')).toBeInTheDocument();
+    expect(screen.queryByText(/chave do LLM/)).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Tentar de novo' })).toBeEnabled();
   });
 });

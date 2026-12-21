@@ -48,4 +48,20 @@ describe('chatService', () => {
     stub(502, { error: { code: 'AI_ERROR', message: 'falhou' } });
     await expect(sendMessage('a', 'x')).rejects.toMatchObject({ status: 502, code: 'AI_ERROR' });
   });
+
+  it.each([['42', 42], [null, undefined], ['abc', undefined], ['0', undefined], ['1.5', undefined]])(
+    'request preenche retryAfter a partir de Retry-After=%s',
+    async (header, expected) => {
+      vi.stubGlobal(
+        'fetch',
+        vi.fn().mockResolvedValue(
+          new Response(JSON.stringify({ error: { code: 'RATE_LIMITED', message: 'x' } }), {
+            status: 429,
+            headers: header ? { 'Retry-After': header } : {},
+          }),
+        ),
+      );
+      await expect(sendMessage('a', 'oi')).rejects.toMatchObject({ status: 429, retryAfter: expected });
+    },
+  );
 });
