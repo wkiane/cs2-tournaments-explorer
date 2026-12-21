@@ -220,7 +220,7 @@ Respostas:
 Rate limit:
 - Checado antes de qualquer outra coisa (antes de 404, 422 e de chamar o LLM). Toda requisição que passa na checagem conta, mesmo que depois falhe com 404/422/502.
 - Três janelas fixas, valores configuráveis no backend:
-  - por IP, por minuto: padrão 10 (janela = minuto UTC atual)
+  - por IP (IPv6 agrupado por /64), por minuto: padrão 10 (janela = minuto UTC atual)
   - por IP, por dia: padrão 200 (janela = dia UTC atual)
   - global, por dia: padrão 1000 (janela = dia UTC atual)
 - Ao estourar qualquer uma, responde 429 e não chama o LLM nem grava nada. `Retry-After` = segundos até o fim da janela estourada (se mais de uma, a maior).
