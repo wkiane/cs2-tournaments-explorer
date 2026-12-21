@@ -218,7 +218,13 @@ A tabela vem de um teste manual com 6 perguntas.
 ### Limitações
 
 - Sem login: todas as conversas são visíveis a quem acessa a API (uso local).
-- Rate limit por IP atrás de proxy (nginx, Cloudflare, PaaS): é preciso `TrustProxy: true` junto com `TrustProxyConfig{Proxies: [...]}` no `fiber.Config`, em `backend/internal/routes/routes.go` (hoje não está configurado). Liste só os IPs do proxy. Sem `Proxies`, o Fiber confia no `X-Forwarded-For`, que o cliente controla, e o limite pode ser contornado. Sem `TrustProxy`, todos os visitantes compartilham o IP do proxy, e o limite por IP vira um limite único para todos.
+- Atrás de proxy (nginx, Cloudflare, PaaS), todos os visitantes chegam com o IP do proxy e dividem um limite por IP só. Isso protege a cota, mas incomoda os usuários. Para usar o IP real, configure no `fiber.Config` (`backend/internal/routes/routes.go`, hoje sem nada disso):
+  - `TrustProxy: true`
+  - `TrustProxyConfig: fiber.TrustProxyConfig{Proxies: []string{"<IP/CIDR do proxy>"}}`
+  - `ProxyHeader` com um header que o proxy SOBRESCREVE com o IP do cliente (ex.: `X-Real-IP`, com `proxy_set_header X-Real-IP $remote_addr` no nginx, ou `CF-Connecting-IP` no Cloudflare)
+  - `EnableIPValidation: true`
+
+  Não use `X-Forwarded-For` se o proxy só acrescenta valores a ele: o cliente controla o primeiro valor e contorna o limite por IP. Liste em `Proxies` só os IPs do proxy, sem faixas largas como `Private`/`Loopback`.
 - Sem streaming.
 
 ## Como testar
