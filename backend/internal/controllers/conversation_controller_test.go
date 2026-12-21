@@ -261,3 +261,29 @@ func TestConversationController_SendMessage_502NaoGrava(t *testing.T) {
 		assert.Equal(t, "Nova conversa", c.Title)
 	}
 }
+
+func TestConversationController_SendMessage_422ComNUL(t *testing.T) {
+	db := testutil.DB(t)
+	id := newConv(t, db)
+	f := &fakeRunner{res: &agent.Result{Reply: "x"}}
+
+	status, out := call(t, convApp(db, f), "POST", "/conversations/"+id+"/messages", `{"content":"a\u0000b"}`)
+
+	assert.Equal(t, 422, status)
+	assert.Equal(t, "VALIDATION_ERROR", errCode(out))
+	assert.Zero(t, f.calls)
+}
+
+func TestConversationController_SendMessage_TimestampsBatemComGET(t *testing.T) {
+	db := testutil.DB(t)
+	id := newConv(t, db)
+	f := &fakeRunner{res: &agent.Result{Reply: "x", ToolCalls: []agent.ToolCall{}}}
+	app := convApp(db, f)
+
+	_, posted := call(t, app, "POST", "/conversations/"+id+"/messages", `{"content":"oi"}`)
+	_, got := call(t, app, "GET", "/conversations/"+id, "")
+
+	assert.Equal(t, got["conversation"], posted["conversation"])
+	assert.Equal(t, got["messages"], posted["messages"])
+	assert.True(t, strings.HasSuffix(posted["conversation"].(map[string]any)["updatedAt"].(string), "Z"))
+}

@@ -1,7 +1,10 @@
 package models_test
 
 import (
+	"gorm.io/driver/postgres"
+	"os"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -201,4 +204,50 @@ func TestDeleteConversation_NaoEncontrado(t *testing.T) {
 	for _, id := range []string{missingID, "abc"} {
 		assert.ErrorIs(t, models.DeleteConversation(db, id), gorm.ErrRecordNotFound, id)
 	}
+}
+
+func TestAddExchange_ConcorrenteMantemTituloDaPrimeira(t *testing.T) {
+	url := os.Getenv("TEST_DATABASE_URL")
+	require.NotEmpty(t, url)
+	db, err := gorm.Open(postgres.Open(url), &gorm.Config{}) // conexão real, com commit
+	require.NoError(t, err)
+
+	for range 20 {
+		c, err := models.CreateConversation(db)
+		require.NoError(t, err)
+		t.Cleanup(func() { db.Exec("DELETE FROM conversations WHERE id = ?", c.ID) })
+
+		var wg sync.WaitGroup
+		for _, q := range []string{"pergunta A", "pergunta B"} {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				_, _, err := models.AddExchange(db, c.ID, q, "r", "[]")
+				assert.NoError(t, err)
+			}()
+		}
+		wg.Wait()
+
+		msgs, err := models.ConversationMessages(db, c.ID, 0)
+		require.NoError(t, err)
+		got, err := models.FindConversation(db, c.ID)
+		require.NoError(t, err)
+		assert.Equal(t, msgs[0].Content, got.Title)
+	}
+}
+
+func TestAddExchange_TimestampsIguaisAoBanco(t *testing.T) {
+	db := testutil.DB(t)
+	c, _ := models.CreateConversation(db)
+
+	got, msgs, err := models.AddExchange(db, c.ID, "q", "r", "[]")
+	require.NoError(t, err)
+
+	stored, err := models.FindConversation(db, c.ID)
+	require.NoError(t, err)
+	assert.True(t, stored.UpdatedAt.Equal(got.UpdatedAt))
+	saved, err := models.ConversationMessages(db, c.ID, 0)
+	require.NoError(t, err)
+	assert.True(t, saved[0].CreatedAt.Equal(msgs[0].CreatedAt))
+	assert.True(t, saved[1].CreatedAt.Equal(msgs[1].CreatedAt))
 }
