@@ -34,6 +34,19 @@ describe('sendChat', () => {
     expect(messages.at(-1).content).toBe('m24');
   });
 
+  it('trunca em 2000 e descarta assistant vazio', async () => {
+    const fn = stub(200, { reply: '', toolCalls: [] });
+    await sendChat('abc', [
+      { role: 'user', content: 'a' },
+      { role: 'assistant', content: 'x'.repeat(2500) },
+      { role: 'user', content: 'b' },
+      { role: 'assistant', content: '' },
+      { role: 'user', content: 'c' },
+    ]);
+    const { messages } = sent(fn);
+    expect(messages.map((m: ChatMessage) => m.content.length)).toEqual([1, 2000, 1, 1]);
+  });
+
   it('propaga erro da API com código', async () => {
     stub(502, { error: { code: 'AI_ERROR', message: 'falhou' } });
     await expect(sendChat('abc', [{ role: 'user', content: 'x' }])).rejects.toMatchObject({ status: 502, code: 'AI_ERROR' });

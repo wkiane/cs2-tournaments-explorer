@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import type { FormEvent, KeyboardEvent } from 'react';
-
-export const MAX_CHARS = 2000;
+import { MAX_CHARS } from '../services/chatService';
 
 type ChatInputProps = { disabled: boolean; onSend: (text: string) => void };
 
