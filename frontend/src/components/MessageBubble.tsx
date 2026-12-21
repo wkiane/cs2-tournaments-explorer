@@ -1,7 +1,7 @@
 import type { ChatMessage, ToolCall } from '../types/chat';
 import ToolCallChip from './ToolCallChip';
 
-type MessageBubbleProps = { message: ChatMessage; toolCalls?: ToolCall[] };
+type MessageBubbleProps = { message: Pick<ChatMessage, 'role' | 'content'>; toolCalls?: ToolCall[] };
 
 export default function MessageBubble({ message, toolCalls = [] }: MessageBubbleProps) {
   const mine = message.role === 'user';

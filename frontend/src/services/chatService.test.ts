@@ -1,54 +1,51 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { sendChat } from './chatService';
-import type { ChatMessage } from '../types/chat';
+import { createConversation, deleteConversation, getConversation, listConversations, sendMessage } from './chatService';
 
 afterEach(() => vi.unstubAllGlobals());
 
-const stub = (status: number, body: unknown) => {
-  const fn = vi.fn().mockResolvedValue(new Response(JSON.stringify(body), { status }));
+const conv = { id: 'a', title: 'Nova conversa', createdAt: '2026-12-21T14:00:00Z', updatedAt: '2026-12-21T14:00:00Z' };
+const stub = (status: number, body?: unknown) => {
+  const fn = vi.fn().mockResolvedValue(new Response(body === undefined ? null : JSON.stringify(body), { status }));
   vi.stubGlobal('fetch', fn);
   return fn;
 };
-const sent = (fn: ReturnType<typeof vi.fn>) => JSON.parse(fn.mock.calls[0][1].body as string);
 
-describe('sendChat', () => {
-  it('faz POST /chat e retorna a resposta', async () => {
-    const fn = stub(200, { reply: 'oi', toolCalls: [{ name: 'list_events', input: {} }] });
-    const res = await sendChat('abc', [{ role: 'user', content: 'olá' }]);
-    expect(res.toolCalls[0].name).toBe('list_events');
-    expect(fn.mock.calls[0][0]).toMatch(/\/chat$/);
+describe('chatService', () => {
+  it('listConversations desembrulha a lista', async () => {
+    const fn = stub(200, { conversations: [conv] });
+    expect(await listConversations()).toEqual([conv]);
+    expect(fn.mock.calls[0][0]).toMatch(/\/conversations$/);
+  });
+
+  it('createConversation faz POST sem corpo', async () => {
+    const fn = stub(201, conv);
+    expect(await createConversation()).toEqual(conv);
     expect(fn.mock.calls[0][1].method).toBe('POST');
-    expect(sent(fn)).toEqual({ sessionId: 'abc', messages: [{ role: 'user', content: 'olá' }] });
+    expect(fn.mock.calls[0][1].body).toBeUndefined();
   });
 
-  it('envia só as últimas 20, começando por user', async () => {
-    const fn = stub(200, { reply: '', toolCalls: [] });
-    const history: ChatMessage[] = Array.from({ length: 25 }, (_, i) => ({
-      role: i % 2 === 0 ? 'user' : 'assistant',
-      content: `m${i}`,
-    }));
-    await sendChat('abc', history);
-    const { messages } = sent(fn);
-    expect(messages).toHaveLength(19); // últimas 20 começam em assistant (m5), descarta-a
-    expect(messages[0]).toEqual({ role: 'user', content: 'm6' });
-    expect(messages.at(-1).content).toBe('m24');
+  it('getConversation busca por id; 404 vira ApiError', async () => {
+    const fn = stub(404, { error: { code: 'CONVERSATION_NOT_FOUND', message: 'x' } });
+    await expect(getConversation('zzz')).rejects.toMatchObject({ status: 404, code: 'CONVERSATION_NOT_FOUND' });
+    expect(fn.mock.calls[0][0]).toMatch(/\/conversations\/zzz$/);
   });
 
-  it('trunca em 2000 e descarta assistant vazio', async () => {
-    const fn = stub(200, { reply: '', toolCalls: [] });
-    await sendChat('abc', [
-      { role: 'user', content: 'a' },
-      { role: 'assistant', content: 'x'.repeat(2500) },
-      { role: 'user', content: 'b' },
-      { role: 'assistant', content: '' },
-      { role: 'user', content: 'c' },
-    ]);
-    const { messages } = sent(fn);
-    expect(messages.map((m: ChatMessage) => m.content.length)).toEqual([1, 2000, 1, 1]);
+  it('deleteConversation aceita 204', async () => {
+    const fn = stub(204);
+    await expect(deleteConversation('a')).resolves.toBeUndefined();
+    expect(fn.mock.calls[0][1].method).toBe('DELETE');
   });
 
-  it('propaga erro da API com código', async () => {
+  it('sendMessage envia {content} e retorna as duas mensagens', async () => {
+    const fn = stub(201, { conversation: conv, messages: [{ id: 1 }, { id: 2 }] });
+    const res = await sendMessage('a', 'oi');
+    expect(res.messages).toHaveLength(2);
+    expect(fn.mock.calls[0][0]).toMatch(/\/conversations\/a\/messages$/);
+    expect(JSON.parse(fn.mock.calls[0][1].body as string)).toEqual({ content: 'oi' });
+  });
+
+  it('sendMessage propaga AI_ERROR', async () => {
     stub(502, { error: { code: 'AI_ERROR', message: 'falhou' } });
-    await expect(sendChat('abc', [{ role: 'user', content: 'x' }])).rejects.toMatchObject({ status: 502, code: 'AI_ERROR' });
+    await expect(sendMessage('a', 'x')).rejects.toMatchObject({ status: 502, code: 'AI_ERROR' });
   });
 });

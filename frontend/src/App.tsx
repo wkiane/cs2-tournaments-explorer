@@ -15,6 +15,7 @@ export default function App() {
         <Route path="/events/:slug" element={<StandingsPage />} />
         <Route path="/matches" element={<MatchesPage />} />
         <Route path="/chat" element={<ChatPage />} />
+        <Route path="/chat/:id" element={<ChatPage />} />
         <Route path="/teams/:slug" element={<TeamPage />} />
       </Route>
     </Routes>

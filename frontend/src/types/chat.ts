@@ -1,5 +1,6 @@
 export type ChatRole = 'user' | 'assistant';
-export type ChatMessage = { role: ChatRole; content: string };
 export type ToolCall = { name: string; input: Record<string, unknown> };
-export type ChatRequest = { sessionId: string; messages: ChatMessage[] };
-export type ChatResponse = { reply: string; toolCalls: ToolCall[] };
+export type ChatMessage = { id: number; role: ChatRole; content: string; toolCalls: ToolCall[]; createdAt: string };
+export type ConversationSummary = { id: string; title: string; createdAt: string; updatedAt: string };
+export type ConversationDetail = { conversation: ConversationSummary; messages: ChatMessage[] };
+export type SendMessageResponse = { conversation: ConversationSummary; messages: ChatMessage[] };
