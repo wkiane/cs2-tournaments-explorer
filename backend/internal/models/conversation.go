@@ -33,7 +33,8 @@ type ChatMessage struct {
 }
 
 func CreateConversation(db *gorm.DB) (*Conversation, error) {
-	c := &Conversation{Title: defaultTitle}
+	now := time.Now().UTC().Round(time.Microsecond) // precisão do Postgres: o 201 bate com o GET
+	c := &Conversation{Title: defaultTitle, CreatedAt: now, UpdatedAt: now}
 	if err := db.Create(c).Error; err != nil {
 		return nil, err
 	}
