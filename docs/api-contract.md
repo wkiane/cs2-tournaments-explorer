@@ -214,6 +214,18 @@ Respostas:
 - `422` `VALIDATION_ERROR`: `content` inválido
 - `503` `AI_UNAVAILABLE`: chave do LLM não configurada
 - `502` `AI_ERROR`: o LLM falhou, recusou a chave, devolveu resposta vazia ou estourou o limite de 5 iterações de ferramentas
+- `429` `RATE_LIMITED`: limite de perguntas atingido (ver "Rate limit"). Header `Retry-After`: segundos inteiros até liberar (≥ 1). `message` diz qual limite foi atingido, sem expor o IP.
+- `503` `RATE_LIMIT_UNAVAILABLE`: o Redis do rate limit não respondeu. A pergunta é bloqueada (fail-closed).
+
+Rate limit:
+- Checado antes de qualquer outra coisa (antes de 404, 422 e de chamar o LLM). Toda requisição que passa na checagem conta, mesmo que depois falhe com 404/422/502.
+- Três janelas fixas, valores configuráveis no backend:
+  - por IP, por minuto: padrão 10 (janela = minuto UTC atual)
+  - por IP, por dia: padrão 200 (janela = dia UTC atual)
+  - global, por dia: padrão 1000 (janela = dia UTC atual)
+- Ao estourar qualquer uma, responde 429 e não chama o LLM nem grava nada. `Retry-After` = segundos até o fim da janela estourada (se mais de uma, a maior).
+- Redis indisponível ou lento (timeout 1s): 503 `RATE_LIMIT_UNAVAILABLE`, nada é chamado nem gravado.
+- As outras rotas de `/conversations` não têm limite.
 
 Regras:
 - Se o LLM falhar (502/503), nada é gravado: nem a pergunta nem a resposta. O front mantém o texto para tentar de novo.
