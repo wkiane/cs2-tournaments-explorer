@@ -227,6 +227,8 @@ A tabela vem de um teste manual com 6 perguntas.
   Não use `X-Forwarded-For` se o proxy só acrescenta valores a ele: o cliente controla o primeiro valor e contorna o limite por IP. Liste em `Proxies` só os IPs do proxy, sem faixas largas como `Private`/`Loopback`.
 - Sem streaming.
 
+Pendências e próximos passos do chat: [docs/melhorias.md](docs/melhorias.md).
+
 ## Como testar
 
 Na raiz, backend e frontend juntos:
