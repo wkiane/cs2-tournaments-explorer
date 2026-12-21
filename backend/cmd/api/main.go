@@ -12,6 +12,7 @@ import (
 	"github.com/willa/claude_tempplate/backend/internal/config"
 	"github.com/willa/claude_tempplate/backend/internal/controllers"
 	"github.com/willa/claude_tempplate/backend/internal/database"
+	"github.com/willa/claude_tempplate/backend/internal/middleware"
 	"github.com/willa/claude_tempplate/backend/internal/routes"
 )
 
@@ -44,6 +45,10 @@ func main() {
 		CORSOrigins: cfg.CORSOrigins,
 		GORM:        db,
 		Chat:        chat,
+		RateLimit: middleware.RateLimit(middleware.RateLimitConfig{
+			Redis: rdb, Prefix: cfg.RedisPrefix,
+			PerMinute: cfg.ChatLimitPerMinute, PerDay: cfg.ChatLimitPerDay, GlobalPerDay: cfg.ChatLimitGlobalPerDay,
+		}),
 	})
 
 	go func() {

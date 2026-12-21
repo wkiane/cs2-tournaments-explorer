@@ -44,7 +44,8 @@ func newRL(t *testing.T, perMin, perDay, global int, rdb *redis.Client) *rlEnv {
 		}
 	})
 	e := &rlEnv{rdb: rdb, now: time.Date(2026, 3, 10, 12, 0, 20, 0, time.UTC)}
-	e.app = fiber.New(fiber.Config{ErrorHandler: middleware.ErrorHandler})
+	e.app = fiber.New(fiber.Config{ErrorHandler: middleware.ErrorHandler,
+		ProxyHeader: "X-Test-IP", TrustProxy: true, TrustProxyConfig: fiber.TrustProxyConfig{Loopback: true, Private: true, Proxies: []string{"0.0.0.0"}}}) // só para simular IPs
 	e.app.Post("/x", middleware.RateLimit(middleware.RateLimitConfig{
 		Redis: rdb, Prefix: prefix, PerMinute: perMin, PerDay: perDay, GlobalPerDay: global,
 		Now: func() time.Time { return e.now },
@@ -55,8 +56,7 @@ func newRL(t *testing.T, perMin, perDay, global int, rdb *redis.Client) *rlEnv {
 func (e *rlEnv) post(t *testing.T, ip string) (*http.Response, string) {
 	t.Helper()
 	req := httptest.NewRequest(http.MethodPost, "/x", nil)
-	req.Header.Set("X-Forwarded-For", "") // c.IP() usa o RemoteAddr
-	req.RemoteAddr = ip + ":1234"
+	req.Header.Set("X-Test-IP", ip)
 	resp, err := e.app.Test(req)
 	require.NoError(t, err)
 	b, _ := io.ReadAll(resp.Body)
