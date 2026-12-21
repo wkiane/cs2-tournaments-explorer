@@ -73,7 +73,7 @@ describe('ChatPage', () => {
       expect(screen.queryByText(/Tente de novo em/)).not.toBeInTheDocument();
       expect(await screen.findByLabelText('Sua pergunta')).toBeDisabled();
 
-      for (let i = 0; i < 3; i++) await act(() => vi.advanceTimersByTimeAsync(1000));
+      await act(() => vi.advanceTimersByTimeAsync(3000));
       expect(screen.getByLabelText('Sua pergunta')).toBeEnabled();
 
       await userEvent.click(screen.getByRole('link', { name: /Conversa a/ }));
@@ -108,5 +108,37 @@ describe('ChatPage', () => {
     expect(await screen.findByText('Chat temporariamente indisponível, tente mais tarde')).toBeInTheDocument();
     expect(screen.queryByText(/chave do LLM/)).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Tentar de novo' })).toBeEnabled();
+  });
+
+  it('aba em segundo plano: um único tick após 60 s libera', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      vi.mocked(svc.sendMessage).mockRejectedValueOnce(new ApiError(429, 'RATE_LIMITED', 'x', 60));
+      setup();
+      await userEvent.type(await screen.findByLabelText('Sua pergunta'), 'oi{Enter}');
+      expect(await screen.findByText(/Tente de novo em 1 min/)).toBeInTheDocument();
+      // Relógio salta 60 s sem os ticks intermediários; o próximo tick deve recalcular pelo relógio.
+      vi.setSystemTime(Date.now() + 60_000);
+      await act(() => vi.advanceTimersByTimeAsync(1000));
+      expect(screen.getByRole('button', { name: 'Tentar de novo' })).toBeEnabled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('429 em chat novo apaga a conversa vazia recém-criada', async () => {
+    vi.mocked(svc.createConversation).mockResolvedValue(conv('n'));
+    vi.mocked(svc.deleteConversation).mockResolvedValue(undefined);
+    vi.mocked(svc.sendMessage).mockRejectedValueOnce(new ApiError(429, 'RATE_LIMITED', 'x', 5));
+    render(
+      <MemoryRouter initialEntries={['/chat']}>
+        <Routes>
+          <Route path="/chat" element={<ChatPage />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    await userEvent.type(await screen.findByLabelText('Sua pergunta'), 'oi{Enter}');
+    expect(await screen.findByText(/Tente de novo em 5 s/)).toBeInTheDocument();
+    expect(svc.deleteConversation).toHaveBeenCalledWith('n');
   });
 });

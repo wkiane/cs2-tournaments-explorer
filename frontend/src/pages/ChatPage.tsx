@@ -6,6 +6,7 @@ import type { ConversationList } from '../components/ConversationSidebar';
 import MessageBubble from '../components/MessageBubble';
 import StateMessage from '../components/StateMessage';
 import { useResource } from '../hooks/useResource';
+import { waitText } from '../utils/waitText';
 import { ApiError } from '../services/api';
 import { createConversation, deleteConversation, getConversation, listConversations, sendMessage } from '../services/chatService';
 import type { ChatMessage, ConversationSummary } from '../types/chat';
@@ -14,12 +15,9 @@ const SUGGESTIONS = ['Quanto foi a final do major?', 'Quem foi campeão?', 'Como
 
 const DEFAULT_WAIT = 60;
 
-function waitText(s: number): string {
-  if (s < 60) return `${s} s`;
-  if (s < 3600) return `${Math.ceil(s / 60)} min`;
-  const m = Math.ceil((s % 3600) / 60);
-  return m === 60 ? `${Math.floor(s / 3600) + 1} h` : `${Math.floor(s / 3600)} h${m ? ` ${m} min` : ''}`;
-}
+// Fora do componente: a regra de pureza do React não aceita Date.now no corpo dele.
+const deadline = (secs: number) => Date.now() + secs * 1000;
+const secsLeft = (until: number) => Math.max(0, Math.ceil((until - Date.now()) / 1000));
 
 function errorText(e: unknown): string {
   if (e instanceof ApiError) {
@@ -47,13 +45,20 @@ export default function ChatPage() {
   const [pending, setPending] = useState<{ convId: string | null; text: string } | null>(null);
   const [failedAll, setFailedAll] = useState<{ convId: string | null; text: string; message: string } | null>(null);
   // O limite é por IP: o bloqueio vale para todas as conversas; só o aviso fica na conversa de origem.
+  // Prazo absoluto: timers atrasam em aba em segundo plano, então a contagem sempre recalcula pelo relógio.
+  const [until, setUntil] = useState(0);
   const [left, setLeft] = useState(0);
   const blocked = left > 0;
   useEffect(() => {
-    if (left <= 0) return;
-    const t = setTimeout(() => setLeft(left - 1), 1000);
-    return () => clearTimeout(t);
-  }, [left]);
+    if (!until) return;
+    const tick = () => setLeft(secsLeft(until));
+    const t = setInterval(tick, 1000);
+    document.addEventListener('visibilitychange', tick);
+    return () => {
+      clearInterval(t);
+      document.removeEventListener('visibilitychange', tick);
+    };
+  }, [until]);
   const here = id ?? null;
   const idRef = useRef(here);
   useEffect(() => {
@@ -85,6 +90,7 @@ export default function ChatPage() {
     setPending({ convId: from, text });
     setFailedAll(null);
     setLeft(0);
+    setUntil(0);
     let cid = from ?? undefined;
     let created = false;
     try {
@@ -98,11 +104,13 @@ export default function ChatPage() {
       if (created && idRef.current === from) navigate(`/chat/${cid}`, { replace: true });
     } catch (e) {
       if (e instanceof ApiError && e.status === 429) {
-        setLeft(e.retryAfter ?? DEFAULT_WAIT);
+        const secs = e.retryAfter ?? DEFAULT_WAIT;
+        setLeft(secs);
+        setUntil(deadline(secs));
       }
       setFailedAll({ convId: from, text, message: errorText(e) });
-      // Só apaga a conversa vazia se o servidor garantiu que não gravou (5xx); em rede/timeout pode ter gravado.
-      if (created && cid && e instanceof ApiError && e.status >= 500) void deleteConversation(cid).catch(() => undefined);
+      // Só apaga a conversa vazia se o servidor garantiu que não gravou (429/5xx); em rede/timeout pode ter gravado.
+      if (created && cid && e instanceof ApiError && (e.status >= 500 || e.status === 429)) void deleteConversation(cid).catch(() => undefined);
     } finally {
       setPending(null);
     }
