@@ -1,11 +1,14 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import ChatInput from '../components/ChatInput';
+import ConversationSidebar from '../components/ConversationSidebar';
+import type { ConversationList } from '../components/ConversationSidebar';
 import MessageBubble from '../components/MessageBubble';
+import StateMessage from '../components/StateMessage';
+import { useResource } from '../hooks/useResource';
 import { ApiError } from '../services/api';
-import { sendChat } from '../services/chatService';
-import type { ChatMessage, ToolCall } from '../types/chat';
-
-type Turn = ChatMessage & { toolCalls?: ToolCall[] };
+import { createConversation, deleteConversation, getConversation, listConversations, sendMessage } from '../services/chatService';
+import type { ChatMessage, ConversationSummary } from '../types/chat';
 
 const SUGGESTIONS = ['Quanto foi a final do major?', 'Quem foi campeão?', 'Como foi a FURIA no evento?'];
 
@@ -13,99 +16,172 @@ function errorText(e: unknown): string {
   if (e instanceof ApiError) {
     if (e.status === 503) return 'Chat indisponível: chave do LLM não configurada';
     if (e.status === 502) return 'O modelo falhou, tente de novo';
+    if (e.status === 404) return 'Esta conversa não existe mais';
     return 'Não foi possível enviar a pergunta. Confira o texto e tente de novo';
   }
   return 'Sem conexão com a API';
 }
 
-export default function ChatPage() {
-  const [sessionId, setSessionId] = useState(() => crypto.randomUUID());
-  const [turns, setTurns] = useState<Turn[]>([]);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+const upsert = (items: ConversationSummary[], c: ConversationSummary) => [c, ...items.filter((x) => x.id !== c.id)];
 
-  const ask = async (history: Turn[]) => {
-    setLoading(true);
-    setError(null);
+export default function ChatPage() {
+  const { id } = useParams();
+  const navigate = useNavigate();
+  const [list, setList] = useState<ConversationList>({ status: 'loading', items: [] });
+  const [reload, setReload] = useState(0);
+  const [panelOpen, setPanelOpen] = useState(false);
+  // Mensagens da conversa em memória (após enviar), para não rebuscar ao navegar de /chat para /chat/:id.
+  const [local, setLocal] = useState<{ id: string; messages: ChatMessage[] } | null>(null);
+  // convId = conversa de origem do envio (null = tela nova); só aparece nela.
+  const [pending, setPending] = useState<{ convId: string | null; text: string } | null>(null);
+  const [failedAll, setFailedAll] = useState<{ convId: string | null; text: string; message: string } | null>(null);
+  const here = id ?? null;
+  const idRef = useRef(here);
+  useEffect(() => {
+    idRef.current = here;
+  }, [here]);
+  const asking = pending?.convId === here ? pending.text : null;
+  const failed = failedAll?.convId === here ? failedAll : null;
+
+  useEffect(() => {
+    let live = true;
+    listConversations().then(
+      (items) => live && setList({ status: 'ok', items }),
+      () => live && setList({ status: 'error', items: [] }),
+    );
+    return () => {
+      live = false;
+    };
+  }, [reload]);
+
+  const loaded = useResource(id ?? '', () => (id ? getConversation(id) : Promise.resolve(null)));
+  const mine = local && local.id === id ? local.messages : null;
+  const messages = mine ?? loaded.data?.messages ?? [];
+  const loading = !!id && !mine && loaded.loading;
+  const notFound = !mine && loaded.error instanceof ApiError && loaded.error.status === 404;
+  const loadError = !mine && !!loaded.error && !notFound;
+  const busy = asking !== null;
+
+  const send = async (text: string, from: string | null = here) => {
+    setPending({ convId: from, text });
+    setFailedAll(null);
+    let cid = from ?? undefined;
+    let created = false;
     try {
-      const res = await sendChat(sessionId, history.map(({ role, content }) => ({ role, content })));
-      setTurns([...history, { role: 'assistant', content: res.reply, toolCalls: res.toolCalls }]);
+      if (!cid) {
+        cid = (await createConversation()).id;
+        created = true;
+      }
+      const res = await sendMessage(cid, text);
+      setLocal({ id: cid, messages: [...messages, ...res.messages] });
+      setList((l) => ({ status: 'ok', items: upsert(l.items, res.conversation) }));
+      if (created && idRef.current === from) navigate(`/chat/${cid}`, { replace: true });
     } catch (e) {
-      setError(errorText(e));
+      setFailedAll({ convId: from, text, message: errorText(e) });
+      // Só apaga a conversa vazia se o servidor garantiu que não gravou (5xx); em rede/timeout pode ter gravado.
+      if (created && cid && e instanceof ApiError && e.status >= 500) void deleteConversation(cid).catch(() => undefined);
     } finally {
-      setLoading(false);
+      setPending(null);
     }
   };
 
-  const send = (text: string) => {
-    const history: Turn[] = [...turns, { role: 'user', content: text }];
-    setTurns(history);
-    void ask(history);
+  const remove = async (target: string) => {
+    try {
+      await deleteConversation(target);
+    } catch (e) {
+      if (!(e instanceof ApiError && e.status === 404)) throw e;
+    }
+    setList((l) => ({ ...l, items: l.items.filter((c) => c.id !== target) }));
+    if (target === id) navigate('/chat');
   };
 
-  const reset = () => {
-    setTurns([]);
-    setError(null);
-    setSessionId(crypto.randomUUID());
+  const retry = () => {
+    setList({ status: 'loading', items: [] });
+    setReload((n) => n + 1);
   };
+
+  const empty = !id && messages.length === 0 && !busy;
 
   return (
     <section aria-labelledby="chat-title" className="flex flex-col gap-6">
-      <div className="flex items-baseline justify-between">
+      <div className="flex items-baseline justify-between gap-4">
         <h1 id="chat-title" className="font-display text-4xl font-extrabold">Pergunte aos dados</h1>
-        {turns.length > 0 && (
-          <button
-            type="button"
-            onClick={reset}
-            className="border border-line px-3 py-1 text-mist hover:text-white focus-visible:outline-2 focus-visible:outline-gold"
-          >
-            Nova conversa
-          </button>
-        )}
+        <button
+          type="button"
+          aria-expanded={panelOpen}
+          aria-controls="conversation-panel"
+          onClick={() => setPanelOpen((o) => !o)}
+          className="border border-line px-3 py-1 text-mist hover:text-white focus-visible:outline-2 focus-visible:outline-gold lg:hidden"
+        >
+          Conversas
+        </button>
       </div>
 
-      {turns.length === 0 ? (
-        <div className="flex flex-col items-start gap-3 border border-dashed border-line p-8">
-          <p className="text-mist">Faça uma pergunta em português sobre os majors de CS2 ou comece por uma sugestão.</p>
-          <ul className="flex flex-wrap gap-2">
-            {SUGGESTIONS.map((s) => (
-              <li key={s}>
-                <button
-                  type="button"
-                  disabled={loading}
-                  onClick={() => send(s)}
-                  className="border border-gold px-3 py-1.5 text-gold hover:bg-gold hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white disabled:opacity-40"
-                >
-                  {s}
-                </button>
-              </li>
-            ))}
-          </ul>
+      <div className="grid gap-6 lg:grid-cols-[17rem_1fr]">
+        <div id="conversation-panel" className={`${panelOpen ? 'block' : 'hidden'} lg:block`}>
+          <ConversationSidebar list={list} activeId={id} onOpen={() => setPanelOpen(false)} onDelete={remove} onRetry={retry} />
         </div>
-      ) : (
-        <div className="flex flex-col gap-4" aria-live="polite">
-          {turns.map((t, i) => (
-            <MessageBubble key={i} message={t} toolCalls={t.toolCalls} />
-          ))}
-        </div>
-      )}
 
-      {loading && <p role="status" className="animate-pulse text-mist">Consultando os dados…</p>}
-      {error && (
-        <div role="alert" className="flex items-center justify-between gap-4 border border-red-400/50 p-4 text-red-300">
-          <span>{error}</span>
-          <button
-            type="button"
-            disabled={loading}
-            onClick={() => void ask(turns)}
-            className="border border-red-300 px-3 py-1 hover:bg-red-300 hover:text-ink focus-visible:outline-2 focus-visible:outline-white disabled:opacity-40"
-          >
-            Tentar de novo
-          </button>
-        </div>
-      )}
+        <div className="flex min-w-0 flex-col gap-6">
+          {loading && <StateMessage kind="loading">Carregando…</StateMessage>}
+          {notFound && (
+            <div role="alert" className="flex flex-col items-start gap-3 border border-dashed border-line p-8">
+              <p className="text-mist">Conversa não encontrada. Ela pode ter sido apagada.</p>
+              <Link to="/chat" className="border border-gold px-3 py-1.5 text-gold hover:bg-gold hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">
+                Começar uma nova conversa
+              </Link>
+            </div>
+          )}
+          {loadError && <StateMessage kind="error">Não foi possível carregar a conversa</StateMessage>}
 
-      <ChatInput disabled={loading} onSend={send} />
+          {!notFound && !loadError && (
+            <>
+              {empty ? (
+                <div className="flex flex-col items-start gap-3 border border-dashed border-line p-8">
+                  <p className="text-mist">Faça uma pergunta em português sobre os majors de CS2 ou comece por uma sugestão.</p>
+                  <ul className="flex flex-wrap gap-2">
+                    {SUGGESTIONS.map((s) => (
+                      <li key={s}>
+                        <button
+                          type="button"
+                          onClick={() => void send(s)}
+                          className="border border-gold px-3 py-1.5 text-gold hover:bg-gold hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+                        >
+                          {s}
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ) : (
+                <div className="flex flex-col gap-4" aria-live="polite">
+                  {messages.map((m) => (
+                    <MessageBubble key={m.id} message={m} toolCalls={m.toolCalls} />
+                  ))}
+                  {asking && <MessageBubble message={{ role: 'user', content: asking }} />}
+                </div>
+              )}
+
+              {busy && <p role="status" className="animate-pulse text-mist">Consultando os dados…</p>}
+              {failed && (
+                <div role="alert" className="flex flex-col gap-3 border border-red-400/50 p-4 text-red-300">
+                  <span>{failed.message}</span>
+                  <q className="line-clamp-2 text-mist">{failed.text}</q>
+                  <button
+                    type="button"
+                    onClick={() => void send(failed.text, failed.convId)}
+                    className="self-start border border-red-300 px-3 py-1 hover:bg-red-300 hover:text-ink focus-visible:outline-2 focus-visible:outline-white"
+                  >
+                    Tentar de novo
+                  </button>
+                </div>
+              )}
+
+              <ChatInput disabled={busy || loading} onSend={(t) => void send(t)} />
+            </>
+          )}
+        </div>
+      </div>
     </section>
   );
 }
