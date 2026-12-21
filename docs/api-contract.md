@@ -139,40 +139,87 @@ Regras: `record` conta séries (partidas), não mapas; partida sem vencedor não
 
 ---
 
-## Chat (agente com ferramentas sobre os dados CS2)
+## Chat (agente com ferramentas sobre os dados CS2, conversas salvas no Postgres)
 
-### POST /chat
+O backend chama um LLM (OpenCode, API compatível com OpenAI) que pode consultar ferramentas só de leitura sobre o banco: `list_events`, `get_standings(event)`, `search_matches(event?, team?, stage?, limit?)`, `get_team(team)`. As conversas ficam salvas no servidor. Não há usuários: todas as conversas são visíveis a quem acessa a API (uso local).
 
-Responde perguntas em linguagem natural sobre os dados importados. O backend chama um LLM (OpenCode, API compatível com OpenAI) que pode consultar ferramentas só de leitura sobre o banco. Sem estado no servidor: o frontend guarda o histórico e reenvia a cada pergunta.
+### Objetos comuns
+
+`ConversationSummary`:
+```json
+{ "id": "3f2b8c1e-6a4d-4e1b-9c3a-2b7d1e0f5a91", "title": "Quanto foi a final do major?", "createdAt": "2026-12-21T14:00:00Z", "updatedAt": "2026-12-21T14:02:10Z" }
+```
+- `id`: UUID gerado pelo servidor.
+- `title`: `"Nova conversa"` até a primeira pergunta; depois, a primeira pergunta do usuário cortada em 60 caracteres (com `…` se cortada).
+- `updatedAt`: muda a cada mensagem nova.
+
+`ChatMessage`:
+```json
+{
+  "id": 41,
+  "role": "assistant",
+  "content": "A final do PGL Major Singapore 2026 terminou FURIA 3x1 Natus Vincere.",
+  "toolCalls": [ { "name": "search_matches", "input": { "event": "pgl-major-singapore-2026", "stage": "Grand final" } } ],
+  "createdAt": "2026-12-21T14:02:10Z"
+}
+```
+- `role`: `"user"` ou `"assistant"`. `toolCalls`: sempre `[]` em mensagens de `user`; `input` é sempre um objeto.
+
+### GET /conversations
+
+Lista as conversas, da mais recente para a mais antiga.
+
+Respostas:
+- `200`: `{ "conversations": [ ConversationSummary ] }`
+
+Regras: ordena por `updatedAt` desc, desempate por `createdAt` desc. No máximo 100 (as mais recentes). Sem paginação.
+
+### POST /conversations
+
+Cria uma conversa vazia. Request: nenhum corpo.
+
+Respostas:
+- `201`: `ConversationSummary` com `title: "Nova conversa"`
+
+### GET /conversations/:id
+
+Conversa com todas as mensagens.
+
+Respostas:
+- `200`: `{ "conversation": ConversationSummary, "messages": [ ChatMessage ] }` (mensagens por `createdAt` asc, desempate por `id` asc)
+- `404` `CONVERSATION_NOT_FOUND`: id inexistente ou não é UUID
+
+### DELETE /conversations/:id
+
+Apaga a conversa e as mensagens.
+
+Respostas:
+- `204`: sem corpo
+- `404` `CONVERSATION_NOT_FOUND`: id inexistente ou não é UUID
+
+### POST /conversations/:id/messages
+
+Envia uma pergunta. O servidor carrega o histórico salvo, roda o agente e grava a pergunta e a resposta.
 
 Request:
 ```json
-{
-  "sessionId": "string, obrigatório, 1-64, [A-Za-z0-9-]; gerado pelo front por conversa (ex: crypto.randomUUID())",
-  "messages": [
-    { "role": "user | assistant, obrigatório", "content": "string, obrigatório, 1-2000 caracteres" }
-  ]
-}
+{ "content": "string, obrigatório, 1-2000 caracteres (após trim)" }
 ```
-- `messages`: 1-20 itens; o último tem `role: "user"`.
 
 Respostas:
-- `200`:
-  ```json
-  {
-    "reply": "A final do PGL Major Singapore 2026 terminou FURIA 3x1 Natus Vincere.",
-    "toolCalls": [
-      { "name": "list_events", "input": {} },
-      { "name": "search_matches", "input": { "event": "pgl-major-singapore-2026", "stage": "Grand final" } }
-    ]
-  }
-  ```
-  - `toolCalls`: ferramentas chamadas nesta resposta, na ordem; `[]` se nenhuma. `input` é o objeto de argumentos.
-- `422` `VALIDATION_ERROR`: corpo inválido (regras acima)
+- `201`: `{ "conversation": ConversationSummary, "messages": [ ChatMessage, ChatMessage ] }`
+  - `messages`: exatamente as duas mensagens criadas, a do `user` e a do `assistant`, nessa ordem.
+  - `conversation`: já com `title` e `updatedAt` atualizados.
+- `404` `CONVERSATION_NOT_FOUND`: id inexistente ou não é UUID
+- `422` `VALIDATION_ERROR`: `content` inválido
 - `503` `AI_UNAVAILABLE`: chave do LLM não configurada
-- `502` `AI_ERROR`: o LLM falhou, recusou a chave, ou estourou o limite de 5 iterações de ferramentas
+- `502` `AI_ERROR`: o LLM falhou, recusou a chave, devolveu resposta vazia ou estourou o limite de 5 iterações de ferramentas
 
 Regras:
-- Ferramentas disponíveis ao modelo: `list_events`, `get_standings(event)`, `search_matches(event?, team?, stage?, limit?)`, `get_team(team)`. Só leitura.
+- Se o LLM falhar (502/503), nada é gravado: nem a pergunta nem a resposta. O front mantém o texto para tentar de novo.
+- O LLM recebe as últimas 20 mensagens salvas + a pergunta nova.
+- O id da conversa é usado como sessão no LLM (`x-opencode-session`).
 - Timeout total da requisição: 60s.
 - Mensagens de erro não expõem a chave nem o corpo da resposta do LLM.
+
+`POST /chat` (sem estado) foi removido; use os endpoints acima.
