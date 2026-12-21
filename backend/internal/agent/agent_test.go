@@ -1,0 +1,119 @@
+package agent_test
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"testing"
+
+	"github.com/openai/openai-go/v3"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/willa/claude_tempplate/backend/internal/agent"
+	"github.com/willa/claude_tempplate/backend/internal/testutil"
+)
+
+// fakeLLM devolve respostas roteirizadas (JSON de message) e guarda o que recebeu.
+type fakeLLM struct {
+	replies  []string
+	err      error
+	sessions []string
+	history  [][]openai.ChatCompletionMessageParamUnion
+	tools    int
+}
+
+func (f *fakeLLM) Chat(_ context.Context, session string, msgs []openai.ChatCompletionMessageParamUnion, tools []openai.ChatCompletionToolUnionParam) (*openai.ChatCompletionMessage, error) {
+	f.sessions = append(f.sessions, session)
+	f.history = append(f.history, append([]openai.ChatCompletionMessageParamUnion(nil), msgs...))
+	f.tools = len(tools)
+	if f.err != nil {
+		return nil, f.err
+	}
+	i := min(len(f.history)-1, len(f.replies)-1)
+	var m openai.ChatCompletionMessage
+	if err := json.Unmarshal([]byte(f.replies[i]), &m); err != nil {
+		return nil, err
+	}
+	return &m, nil
+}
+
+func toolCall(id, name, args string) string {
+	a, _ := json.Marshal(args)
+	return `{"role":"assistant","content":"","tool_calls":[{"id":"` + id + `","type":"function","function":{"name":"` + name + `","arguments":` + string(a) + `}}]}`
+}
+
+const final = `{"role":"assistant","content":"A final foi A 2x1 B."}`
+
+var ask = []agent.Message{{Role: "user", Content: "quanto foi a final?"}}
+
+func toolResults(msgs []openai.ChatCompletionMessageParamUnion) (out []string) {
+	for _, m := range msgs {
+		if m.OfTool != nil {
+			out = append(out, m.OfTool.Content.OfString.Value)
+		}
+	}
+	return
+}
+
+func TestAgentRun_ToolCallDepoisRespostaFinal(t *testing.T) {
+	db := testutil.DB(t)
+	testutil.SeedCS2(t, db)
+	llm := &fakeLLM{replies: []string{toolCall("c1", "search_matches", `{"event":"major","stage":"final"}`), final}}
+
+	res, err := agent.New(llm, db).Run(context.Background(), "sess-1", ask)
+
+	require.NoError(t, err)
+	assert.Equal(t, "A final foi A 2x1 B.", res.Reply)
+	require.Len(t, res.ToolCalls, 1)
+	assert.Equal(t, "search_matches", res.ToolCalls[0].Name)
+	assert.JSONEq(t, `{"event":"major","stage":"final"}`, string(res.ToolCalls[0].Input))
+	assert.Equal(t, []string{"sess-1", "sess-1"}, llm.sessions)
+	assert.Equal(t, 4, llm.tools)
+	// 2ª chamada: system + user + assistant(tool_calls) + tool.
+	require.Len(t, llm.history[1], 4)
+	assert.NotNil(t, llm.history[0][0].OfSystem)
+	require.Len(t, toolResults(llm.history[1]), 1)
+	assert.Contains(t, toolResults(llm.history[1])[0], `"score":"2x1"`)
+}
+
+func TestAgentRun_SemFerramentaDevolveToolCallsVazio(t *testing.T) {
+	llm := &fakeLLM{replies: []string{final}}
+
+	res, err := agent.New(llm, testutil.DB(t)).Run(context.Background(), "s", ask)
+
+	require.NoError(t, err)
+	assert.NotNil(t, res.ToolCalls)
+	assert.Empty(t, res.ToolCalls)
+}
+
+func TestAgentRun_ArgumentoInvalidoVoltaComoErroParaOModelo(t *testing.T) {
+	db := testutil.DB(t)
+	llm := &fakeLLM{replies: []string{toolCall("c1", "get_team", `{`), final}}
+
+	res, err := agent.New(llm, db).Run(context.Background(), "s", ask)
+
+	require.NoError(t, err)
+	assert.Equal(t, "A final foi A 2x1 B.", res.Reply)
+	require.Len(t, res.ToolCalls, 1)
+	assert.JSONEq(t, `{}`, string(res.ToolCalls[0].Input))
+	assert.Contains(t, toolResults(llm.history[1])[0], "erro")
+}
+
+func TestAgentRun_LimiteDe5Iteracoes(t *testing.T) {
+	db := testutil.DB(t)
+	llm := &fakeLLM{replies: []string{toolCall("c1", "list_events", `{}`)}}
+
+	_, err := agent.New(llm, db).Run(context.Background(), "s", ask)
+
+	assert.ErrorIs(t, err, agent.ErrTooManyIterations)
+	assert.Len(t, llm.history, 5)
+}
+
+func TestAgentRun_ErroDoLLMPropaga(t *testing.T) {
+	llm := &fakeLLM{err: errors.New("boom")}
+
+	_, err := agent.New(llm, testutil.DB(t)).Run(context.Background(), "s", ask)
+
+	assert.ErrorContains(t, err, "boom")
+}
