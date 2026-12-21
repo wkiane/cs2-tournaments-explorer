@@ -11,7 +11,7 @@ import (
 
 func setEnv(t *testing.T, kv map[string]string) {
 	t.Helper()
-	for _, k := range []string{"APP_PORT", "DATABASE_URL", "REDIS_ADDR", "REDIS_PREFIX", "CORS_ORIGINS"} {
+	for _, k := range []string{"APP_PORT", "DATABASE_URL", "REDIS_ADDR", "REDIS_PREFIX", "CORS_ORIGINS", "OPENCODE_API_KEY", "OPENCODE_BASE_URL", "LLM_MODEL"} {
 		t.Setenv(k, "")
 	}
 	for k, v := range kv {
@@ -106,4 +106,23 @@ func TestLoad_LeCitoAPIKey(t *testing.T) {
 
 	require.NoError(t, err)
 	assert.Equal(t, "k", cfg.CitoAPIKey)
+}
+
+func TestLoad_LeConfigDoLLM(t *testing.T) {
+	base := map[string]string{"DATABASE_URL": "postgres://x", "REDIS_ADDR": "localhost:6379"}
+
+	setEnv(t, base)
+	cfg, err := config.Load()
+	require.NoError(t, err)
+	assert.Empty(t, cfg.OpenCodeAPIKey)
+	assert.Equal(t, "https://opencode.ai/inference/go/openai/v1", cfg.OpenCodeBaseURL)
+	assert.Equal(t, "hy4-flash", cfg.LLMModel)
+
+	setEnv(t, map[string]string{"DATABASE_URL": "postgres://x", "REDIS_ADDR": "localhost:6379",
+		"OPENCODE_API_KEY": "k", "OPENCODE_BASE_URL": "http://llm.test", "LLM_MODEL": "m"})
+	cfg, err = config.Load()
+	require.NoError(t, err)
+	assert.Equal(t, "k", cfg.OpenCodeAPIKey)
+	assert.Equal(t, "http://llm.test", cfg.OpenCodeBaseURL)
+	assert.Equal(t, "m", cfg.LLMModel)
 }

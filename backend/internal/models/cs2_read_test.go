@@ -144,3 +144,23 @@ func TestListEvents_SemEventos(t *testing.T) {
 	assert.NotNil(t, evs)
 	assert.Empty(t, evs)
 }
+
+func TestListMatches_FiltroStageSubstringSemCaixa(t *testing.T) {
+	db := testutil.DB(t)
+	s := testutil.SeedCS2(t, db)
+	require.NoError(t, db.Model(&models.Match{}).Where("id = ?", s.M1.ID).Update("stage_name", "Grand Final").Error)
+
+	ms, total, err := models.ListMatches(db, models.MatchFilter{Stage: "grand fin"})
+
+	require.NoError(t, err)
+	assert.EqualValues(t, 1, total)
+	assert.Equal(t, s.M1.ID, ms[0].ID)
+
+	_, total, err = models.ListMatches(db, models.MatchFilter{Stage: "final"})
+	require.NoError(t, err)
+	assert.EqualValues(t, 4, total)
+
+	_, total, err = models.ListMatches(db, models.MatchFilter{Stage: "100%"})
+	require.NoError(t, err)
+	assert.EqualValues(t, 0, total, "% é literal")
+}

@@ -15,7 +15,8 @@ type Deps struct {
 	DB          controllers.Pinger
 	Redis       controllers.Pinger
 	CORSOrigins []string
-	GORM        *gorm.DB // nil desliga as rotas CS2
+	GORM        *gorm.DB               // nil desliga as rotas CS2
+	Chat        controllers.ChatRunner // nil = POST /chat responde 503
 }
 
 func New(d Deps) *fiber.App {
@@ -34,6 +35,7 @@ func New(d Deps) *fiber.App {
 		api.Get("/events/:slug/standings", cs2.Standings)
 		api.Get("/matches", cs2.Matches)
 		api.Get("/teams/:slug", cs2.Team)
+		api.Post("/chat", (&controllers.ChatController{Agent: d.Chat}).Create)
 	}
 
 	// Qualquer rota não registrada cai aqui e sai no formato de erro padrão.

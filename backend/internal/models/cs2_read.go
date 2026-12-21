@@ -2,6 +2,7 @@ package models
 
 import (
 	"sort"
+	"strings"
 	"time"
 
 	"gorm.io/gorm"
@@ -74,7 +75,8 @@ type MatchDetail struct {
 
 type MatchFilter struct {
 	EventID, TeamID *uint
-	Limit, Offset   int // Limit 0 = sem limite
+	Stage           string // substring, sem diferenciar caixa
+	Limit, Offset   int    // Limit 0 = sem limite
 }
 
 // ListMatches pagina partidas (mais recente primeiro) e carrega eventos, equipes e mapas em 3 queries.
@@ -85,6 +87,10 @@ func ListMatches(db *gorm.DB, f MatchFilter) ([]MatchDetail, int64, error) {
 	}
 	if f.TeamID != nil {
 		q = q.Where("team1_id = ? OR team2_id = ?", *f.TeamID, *f.TeamID)
+	}
+	if f.Stage != "" {
+		esc := strings.NewReplacer(`\`, `\\`, "%", `\%`, "_", `\_`).Replace(f.Stage)
+		q = q.Where("stage_name ILIKE ?", "%"+esc+"%")
 	}
 	var total int64
 	if err := q.Count(&total).Error; err != nil {
