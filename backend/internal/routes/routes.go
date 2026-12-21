@@ -17,12 +17,13 @@ type Deps struct {
 	CORSOrigins []string
 	GORM        *gorm.DB               // nil desliga as rotas CS2
 	Chat        controllers.ChatRunner // nil = POST /conversations/:id/messages responde 503
+	RateLimit   fiber.Handler          // nil = /messages responde 503 RATE_LIMIT_UNAVAILABLE (fail-closed)
 }
 
 func New(d Deps) *fiber.App {
 	app := fiber.New(fiber.Config{ErrorHandler: middleware.ErrorHandler})
 	app.Use(recover.New())
-	app.Use(cors.New(cors.Config{AllowOrigins: d.CORSOrigins}))
+	app.Use(cors.New(cors.Config{AllowOrigins: d.CORSOrigins, ExposeHeaders: []string{fiber.HeaderRetryAfter}}))
 
 	api := app.Group("/api")
 
@@ -41,7 +42,11 @@ func New(d Deps) *fiber.App {
 		api.Post("/conversations", conv.Create)
 		api.Get("/conversations/:id", conv.Show)
 		api.Delete("/conversations/:id", conv.Delete)
-		api.Post("/conversations/:id/messages", conv.SendMessage)
+		limit := d.RateLimit
+		if limit == nil {
+			limit = middleware.RateLimitUnavailable()
+		}
+		api.Post("/conversations/:id/messages", limit, conv.SendMessage)
 	}
 
 	// Qualquer rota não registrada cai aqui e sai no formato de erro padrão.

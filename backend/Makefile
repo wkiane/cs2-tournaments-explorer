@@ -11,7 +11,8 @@ run:
 	go run ./cmd/api
 
 test: migrate-test
-	go test ./... -count=1
+	# -p 1: os pacotes dividem o hltv_rag_test e usam LOCK TABLE; em paralelo dão deadlock
+	go test -p 1 ./... -count=1
 
 vet:
 	go vet ./...
