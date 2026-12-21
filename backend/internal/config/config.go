@@ -12,7 +12,7 @@ const (
 	defaultPort        = "3000"
 	defaultCORSOrigins = "http://localhost:5173"
 	defaultLLMBaseURL  = "https://opencode.ai/inference/go/openai/v1"
-	defaultLLMModel    = "hy4-flash"
+	defaultLLMModel    = "glm-5.3-flash"
 )
 
 type Config struct {

@@ -124,6 +124,8 @@ func TestRunTool_VencedorForaDosDoisTimesEhOmitido(t *testing.T) {
 
 	out := agent.RunTool(context.Background(), db, "search_matches", `{"event":"major","team":"b"}`)
 
-	assert.Contains(t, out, `"total":1`)
-	assert.NotContains(t, out, "winner")
+	var r struct{ Matches []map[string]any }
+	require.NoError(t, json.Unmarshal([]byte(out), &r))
+	require.Len(t, r.Matches, 1)
+	assert.NotContains(t, r.Matches[0], "winner") // o winner dos mapas fica em maps[]
 }
