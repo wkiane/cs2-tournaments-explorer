@@ -20,13 +20,13 @@ type fakeLLM struct {
 	err      error
 	sessions []string
 	history  [][]openai.ChatCompletionMessageParamUnion
-	tools    int
+	tools    []int
 }
 
 func (f *fakeLLM) Chat(_ context.Context, session string, msgs []openai.ChatCompletionMessageParamUnion, tools []openai.ChatCompletionToolUnionParam) (*openai.ChatCompletionMessage, error) {
 	f.sessions = append(f.sessions, session)
 	f.history = append(f.history, append([]openai.ChatCompletionMessageParamUnion(nil), msgs...))
-	f.tools = len(tools)
+	f.tools = append(f.tools, len(tools))
 	if f.err != nil {
 		return nil, f.err
 	}
@@ -69,7 +69,7 @@ func TestAgentRun_ToolCallDepoisRespostaFinal(t *testing.T) {
 	assert.Equal(t, "search_matches", res.ToolCalls[0].Name)
 	assert.JSONEq(t, `{"event":"major","stage":"final"}`, string(res.ToolCalls[0].Input))
 	assert.Equal(t, []string{"sess-1", "sess-1"}, llm.sessions)
-	assert.Equal(t, 4, llm.tools)
+	assert.Equal(t, []int{4, 4}, llm.tools)
 	// 2ª chamada: system + user + assistant(tool_calls) + tool.
 	require.Len(t, llm.history[1], 4)
 	assert.NotNil(t, llm.history[0][0].OfSystem)
@@ -98,6 +98,38 @@ func TestAgentRun_ArgumentoInvalidoVoltaComoErroParaOModelo(t *testing.T) {
 	require.Len(t, res.ToolCalls, 1)
 	assert.JSONEq(t, `{}`, string(res.ToolCalls[0].Input))
 	assert.Contains(t, toolResults(llm.history[1])[0], "erro")
+}
+
+func TestAgentRun_InputSempreEhObjeto(t *testing.T) {
+	for _, args := range []string{`null`, `5`, `"x"`, `[]`, `{`} {
+		t.Run(args, func(t *testing.T) {
+			llm := &fakeLLM{replies: []string{toolCall("c1", "list_events", args), final}}
+
+			res, err := agent.New(llm, testutil.DB(t)).Run(context.Background(), "s", ask)
+
+			require.NoError(t, err)
+			assert.JSONEq(t, `{}`, string(res.ToolCalls[0].Input))
+		})
+	}
+}
+
+func TestAgentRun_UltimaIteracaoSemFerramentasForcaRespostaFinal(t *testing.T) {
+	call := toolCall("c1", "list_events", `{}`)
+	llm := &fakeLLM{replies: []string{call, call, call, call, final}}
+
+	res, err := agent.New(llm, testutil.DB(t)).Run(context.Background(), "s", ask)
+
+	require.NoError(t, err)
+	assert.Equal(t, "A final foi A 2x1 B.", res.Reply)
+	assert.Equal(t, []int{4, 4, 4, 4, 0}, llm.tools)
+}
+
+func TestAgentRun_RespostaFinalVaziaEhErro(t *testing.T) {
+	llm := &fakeLLM{replies: []string{`{"role":"assistant","content":"  \n"}`}}
+
+	_, err := agent.New(llm, testutil.DB(t)).Run(context.Background(), "s", ask)
+
+	assert.Error(t, err)
 }
 
 func TestAgentRun_LimiteDe5Iteracoes(t *testing.T) {

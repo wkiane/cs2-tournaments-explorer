@@ -1,6 +1,7 @@
 package agent_test
 
 import (
+	"context"
 	"encoding/json"
 	"strings"
 	"testing"
@@ -16,7 +17,7 @@ func TestRunTool_ListEvents(t *testing.T) {
 	db := testutil.DB(t)
 	testutil.SeedCS2(t, db)
 
-	out := agent.RunTool(db, "list_events", `{}`)
+	out := agent.RunTool(context.Background(), db, "list_events", `{}`)
 
 	assert.True(t, json.Valid([]byte(out)))
 	assert.Contains(t, out, `"slug":"major"`)
@@ -27,7 +28,7 @@ func TestRunTool_GetStandings(t *testing.T) {
 	db := testutil.DB(t)
 	testutil.SeedCS2(t, db)
 
-	out := agent.RunTool(db, "get_standings", `{"event":"major"}`)
+	out := agent.RunTool(context.Background(), db, "get_standings", `{"event":"major"}`)
 
 	assert.Contains(t, out, `"placement":"1st"`)
 	assert.Contains(t, out, `"team":"A"`)
@@ -37,7 +38,7 @@ func TestRunTool_SearchMatches(t *testing.T) {
 	db := testutil.DB(t)
 	testutil.SeedCS2(t, db)
 
-	out := agent.RunTool(db, "search_matches", `{"event":"major","team":"b","stage":"final"}`)
+	out := agent.RunTool(context.Background(), db, "search_matches", `{"event":"major","team":"b","stage":"final"}`)
 
 	assert.Contains(t, out, `"total":1`)
 	assert.Contains(t, out, `"team1":"A"`)
@@ -50,7 +51,7 @@ func TestRunTool_SearchMatches_LimitePadraoEMaximo(t *testing.T) {
 	db := testutil.DB(t)
 	testutil.SeedCS2(t, db)
 
-	out := agent.RunTool(db, "search_matches", `{"limit":1}`)
+	out := agent.RunTool(context.Background(), db, "search_matches", `{"limit":1}`)
 	var r struct {
 		Total   int
 		Matches []any
@@ -59,14 +60,14 @@ func TestRunTool_SearchMatches_LimitePadraoEMaximo(t *testing.T) {
 	assert.Equal(t, 4, r.Total)
 	assert.Len(t, r.Matches, 1)
 
-	assert.True(t, json.Valid([]byte(agent.RunTool(db, "search_matches", `{"limit":999}`))))
+	assert.True(t, json.Valid([]byte(agent.RunTool(context.Background(), db, "search_matches", `{"limit":999}`))))
 }
 
 func TestRunTool_GetTeam(t *testing.T) {
 	db := testutil.DB(t)
 	testutil.SeedCS2(t, db)
 
-	out := agent.RunTool(db, "get_team", `{"team":"a"}`)
+	out := agent.RunTool(context.Background(), db, "get_team", `{"team":"a"}`)
 
 	assert.Contains(t, out, `"wins":1`)
 	assert.Contains(t, out, `"losses":2`)
@@ -86,7 +87,7 @@ func TestRunTool_ErrosViramTextoParaOModelo(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			out := agent.RunTool(db, tt.tool, tt.args)
+			out := agent.RunTool(context.Background(), db, tt.tool, tt.args)
 
 			assert.Contains(t, out, "erro")
 			assert.Contains(t, out, tt.want)
@@ -99,8 +100,29 @@ func TestRunTool_TruncaEm8KB(t *testing.T) {
 	s := testutil.SeedCS2(t, db)
 	require.NoError(t, db.Exec("UPDATE events SET name = ? WHERE id = ?", strings.Repeat("é", 10000), s.Major.ID).Error)
 
-	out := agent.RunTool(db, "list_events", `{}`)
+	out := agent.RunTool(context.Background(), db, "list_events", `{}`)
 
 	assert.LessOrEqual(t, len(out), 8*1024+64)
 	assert.Contains(t, out, "truncado")
+}
+
+func TestRunTool_ContextoCanceladoViraErroGenericoSemDetalhes(t *testing.T) {
+	db := testutil.DB(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	out := agent.RunTool(ctx, db, "list_events", `{}`)
+
+	assert.Equal(t, "erro: falha ao consultar o banco", out)
+}
+
+func TestRunTool_VencedorForaDosDoisTimesEhOmitido(t *testing.T) {
+	db := testutil.DB(t)
+	s := testutil.SeedCS2(t, db)
+	require.NoError(t, db.Exec("UPDATE matches SET winner_team_id = ? WHERE id = ?", s.E.ID, s.M1.ID).Error)
+
+	out := agent.RunTool(context.Background(), db, "search_matches", `{"event":"major","team":"b"}`)
+
+	assert.Contains(t, out, `"total":1`)
+	assert.NotContains(t, out, "winner")
 }
