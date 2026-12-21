@@ -33,7 +33,7 @@ func main() {
 	rdb := database.ConnectRedis(cfg.RedisAddr)
 	defer rdb.Close()
 
-	var chat controllers.ChatRunner // nil sem chave: a rota responde 503
+	var chat controllers.ChatRunner // nil sem chave: só /messages responde 503
 	if cfg.OpenCodeAPIKey != "" {
 		chat = agent.New(agent.NewOpenAI(cfg.OpenCodeBaseURL, cfg.OpenCodeAPIKey, cfg.LLMModel), db)
 	}

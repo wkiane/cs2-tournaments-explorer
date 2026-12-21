@@ -2,10 +2,12 @@ package routes_test
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/gofiber/fiber/v3"
@@ -14,6 +16,7 @@ import (
 
 	"github.com/willa/claude_tempplate/backend/internal/controllers"
 	"github.com/willa/claude_tempplate/backend/internal/routes"
+	"github.com/willa/claude_tempplate/backend/internal/testutil"
 )
 
 const frontOrigin = "http://localhost:5173"
@@ -82,4 +85,22 @@ func TestRoutes_HealthDegradadoMantemCORS(t *testing.T) {
 	assert.Equal(t, http.StatusServiceUnavailable, resp.StatusCode)
 	assert.Equal(t, frontOrigin, resp.Header.Get("Access-Control-Allow-Origin"))
 	assert.JSONEq(t, `{"status":"degraded","checks":{"database":"ok","redis":"down"}}`, body)
+}
+
+func TestRoutes_ConversasSemChaveDoLLM(t *testing.T) {
+	up := controllers.PingerFunc(func(context.Context) error { return nil })
+	app := routes.New(routes.Deps{DB: up, Redis: up, GORM: testutil.DB(t)})
+
+	resp, body := do(t, app, httptest.NewRequest(http.MethodPost, "/api/conversations", nil))
+	require.Equal(t, http.StatusCreated, resp.StatusCode)
+	var c struct{ ID string }
+	require.NoError(t, json.Unmarshal([]byte(body), &c))
+
+	req := httptest.NewRequest(http.MethodPost, "/api/conversations/"+c.ID+"/messages", strings.NewReader(`{"content":"oi"}`))
+	req.Header.Set("Content-Type", "application/json")
+	resp, _ = do(t, app, req)
+	assert.Equal(t, http.StatusServiceUnavailable, resp.StatusCode)
+
+	resp, _ = do(t, app, httptest.NewRequest(http.MethodPost, "/api/chat", nil))
+	assert.Equal(t, http.StatusNotFound, resp.StatusCode)
 }
