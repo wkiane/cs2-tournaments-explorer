@@ -187,12 +187,12 @@ curl -s -X POST http://localhost:3000/api/conversations/$ID/messages -H 'Content
 
 - IPv6 é agrupado por /64, porque um cliente costuma ter o bloco inteiro.
 - O limite é checado antes de tudo. Pergunta bloqueada não chama o LLM e não grava nada.
-- Só as perguntas que passam contam.
+- Toda requisição que passa na checagem conta, mesmo se depois falhar (404/422/502).
 - Ao estourar uma janela, a API responde `429 RATE_LIMITED` com `Retry-After` (segundos até liberar). Se o Redis estiver fora ou não responder em 1 s, responde `503 RATE_LIMIT_UNAVAILABLE`: fail-closed, de propósito. Detalhes em [docs/api-contract.md](docs/api-contract.md), seção Rate limit.
 
-Na tela `/chat`, o 429 mostra "Muitas perguntas seguidas. Tente de novo em X", com contagem regressiva. Enviar, "Tentar de novo" e as sugestões ficam desabilitados em todas as conversas até liberar, e o texto digitado é mantido.
+Na tela `/chat`, o 429 mostra "Muitas perguntas seguidas. Tente de novo em X", com contagem regressiva. Enviar, "Tentar de novo" e as sugestões ficam desabilitados em todas as conversas até liberar. A pergunta fica no aviso de erro e é reenviada por "Tentar de novo".
 
-Para zerar os limites em dev, apague as chaves `hltv_rag:ratelimit:*` no Redis (o prefixo segue `REDIS_PREFIX`):
+Para zerar os limites em dev, apague as chaves `hltv_rag:ratelimit:*` no Redis. `hltv_rag` é o valor atual de `REDIS_PREFIX`; se você mudar o prefixo, troque no comando:
 
 ```bash
 docker exec ad6df7a21933 sh -c "redis-cli --scan --pattern 'hltv_rag:ratelimit:*' | xargs -r redis-cli del"
@@ -211,22 +211,21 @@ A tabela vem de um teste manual com 6 perguntas.
 ### Problemas comuns
 
 - `503` `AI_UNAVAILABLE` ("chave do LLM não configurada"): a `OPENCODE_API_KEY` está vazia ou ausente no `backend/.env`.
-- `503` `RATE_LIMIT_UNAVAILABLE` ("temporariamente indisponível"): o Redis está fora ou lento. Confira `curl -s http://localhost:3000/api/health` (o campo `redis` deve ser `ok`) e suba o Redis com `make services` na raiz.
-- `429` `RATE_LIMITED` ("Muitas perguntas seguidas"): limite atingido. Espere o tempo indicado; para zerar em dev, veja [Rate limit](#rate-limit).
+- `503` `RATE_LIMIT_UNAVAILABLE`: o Redis está fora ou não respondeu em 1 s. O texto "temporariamente indisponível" é do front, não da API. Confira com `curl -s http://localhost:3000/api/health | jq .checks.redis` (deve ser `"ok"`) e suba o Redis com `make services` na raiz.
+- `429` `RATE_LIMITED`: limite atingido. "Muitas perguntas seguidas" é texto do front, não da API. Espere o tempo indicado; para zerar em dev, veja [Rate limit](#rate-limit).
 - `502` com a chave certa no `.env`: se a API subiu com `go run ./cmd/api` direto, uma `OPENCODE_API_KEY` exportada no shell pode ter prioridade sobre o `.env`. Rode `env -u OPENCODE_API_KEY go run ./cmd/api` dentro de `backend/`. Com `make run` ou `make dev`, o `.env` prevalece sobre o shell.
 
 ### Limitações
 
 - Sem login: todas as conversas são visíveis a quem acessa a API (uso local).
-- Rate limit por IP: atrás de proxy (nginx, Cloudflare, PaaS), configure `TrustProxy` no `fiber.Config` (em `backend/internal/routes/routes.go`; hoje não está configurado). Sem isso, todos os visitantes compartilham o IP do proxy, e o limite por IP vira um limite único para todos.
+- Rate limit por IP atrás de proxy (nginx, Cloudflare, PaaS): é preciso `TrustProxy: true` junto com `TrustProxyConfig{Proxies: [...]}` no `fiber.Config`, em `backend/internal/routes/routes.go` (hoje não está configurado). Liste só os IPs do proxy. Sem `Proxies`, o Fiber confia no `X-Forwarded-For`, que o cliente controla, e o limite pode ser contornado. Sem `TrustProxy`, todos os visitantes compartilham o IP do proxy, e o limite por IP vira um limite único para todos.
 - Sem streaming.
 
 ## Como testar
 
-Na raiz, backend e frontend juntos. Na primeira vez, instale as dependências do frontend antes (`make test` não instala):
+Na raiz, backend e frontend juntos:
 
 ```bash
-make install      # npm install em frontend/, só se node_modules não existir
 make test
 ```
 
