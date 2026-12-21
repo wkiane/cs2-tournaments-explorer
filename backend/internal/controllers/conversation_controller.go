@@ -48,13 +48,13 @@ type chatMessageJSON struct {
 }
 
 func toConversation(c models.Conversation) conversationJSON {
-	return conversationJSON{c.ID, c.Title, c.CreatedAt, c.UpdatedAt}
+	return conversationJSON{c.ID, c.Title, c.CreatedAt.UTC(), c.UpdatedAt.UTC()}
 }
 
 func toChatMessages(ms []models.ChatMessage) []chatMessageJSON {
 	out := make([]chatMessageJSON, len(ms))
 	for i, m := range ms {
-		out[i] = chatMessageJSON{m.ID, m.Role, m.Content, json.RawMessage(m.ToolCalls), m.CreatedAt}
+		out[i] = chatMessageJSON{m.ID, m.Role, m.Content, json.RawMessage(m.ToolCalls), m.CreatedAt.UTC()}
 	}
 	return out
 }
@@ -103,7 +103,10 @@ func (h *ConversationController) Delete(c fiber.Ctx) error {
 }
 
 func (h *ConversationController) SendMessage(c fiber.Ctx) error {
-	cv, err := models.FindConversation(h.DB, c.Params("id"))
+	ctx, cancel := context.WithTimeout(c.Context(), chatTimeout)
+	defer cancel()
+	db := h.DB.WithContext(ctx)
+	cv, err := models.FindConversation(db, c.Params("id"))
 	if done, err := conversationNotFound(c, err); done {
 		return err
 	}
@@ -114,14 +117,14 @@ func (h *ConversationController) SendMessage(c fiber.Ctx) error {
 	if c.Bind().JSON(&req) == nil {
 		content = strings.TrimSpace(req.Content)
 	}
-	if n := utf8.RuneCountInString(content); n < 1 || n > maxContentRune {
+	if n := utf8.RuneCountInString(content); n < 1 || n > maxContentRune || strings.ContainsRune(content, 0) { // Postgres rejeita NUL
 		return apiError(c, fiber.StatusUnprocessableEntity, "VALIDATION_ERROR", "content é obrigatório (1-2000 caracteres)")
 	}
 	if h.Agent == nil {
 		return apiError(c, fiber.StatusServiceUnavailable, "AI_UNAVAILABLE", "assistente indisponível: chave do LLM não configurada")
 	}
 
-	saved, err := models.ConversationMessages(h.DB, cv.ID, historySize)
+	saved, err := models.ConversationMessages(db, cv.ID, historySize)
 	if err != nil {
 		return err
 	}
@@ -131,8 +134,6 @@ func (h *ConversationController) SendMessage(c fiber.Ctx) error {
 	}
 	history = append(history, agent.Message{Role: "user", Content: content})
 
-	ctx, cancel := context.WithTimeout(c.Context(), chatTimeout)
-	defer cancel()
 	res, err := h.Agent.Run(ctx, cv.ID, history)
 	if err != nil {
 		if !errors.Is(err, agent.ErrTooManyIterations) {
@@ -148,7 +149,7 @@ func (h *ConversationController) SendMessage(c fiber.Ctx) error {
 		toolCalls = []byte("[]")
 	}
 
-	cv, msgs, err := models.AddExchange(h.DB, cv.ID, content, res.Reply, string(toolCalls))
+	cv, msgs, err := models.AddExchange(db, cv.ID, content, res.Reply, string(toolCalls))
 	if done, err := conversationNotFound(c, err); done {
 		return err
 	}

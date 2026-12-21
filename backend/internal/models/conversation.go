@@ -7,6 +7,7 @@ import (
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 const (
@@ -99,7 +100,8 @@ func AddExchange(db *gorm.DB, id, question, reply, toolCalls string) (*Conversat
 		{ConversationID: id, Role: "assistant", Content: reply, ToolCalls: toolCalls},
 	}
 	err := db.Transaction(func(tx *gorm.DB) error {
-		c, err := FindConversation(tx, id)
+		// trava a linha: pergunta concorrente espera e já vê as mensagens da anterior
+		c, err := FindConversation(tx.Clauses(clause.Locking{Strength: "UPDATE"}), id)
 		if err != nil {
 			return err
 		}
@@ -110,12 +112,16 @@ func AddExchange(db *gorm.DB, id, question, reply, toolCalls string) (*Conversat
 		if n == 0 {
 			c.Title = truncateTitle(question)
 		}
-		c.UpdatedAt = time.Now()
+		now := time.Now().UTC().Round(time.Microsecond) // precisão do Postgres: o 201 bate com o GET
+		c.UpdatedAt = now
+		for i := range msgs {
+			msgs[i].CreatedAt = now
+		}
 		if err := tx.Create(&msgs).Error; err != nil {
 			return err
 		}
 		conv = c
-		return tx.Model(c).Select("title", "updated_at").Updates(c).Error
+		return tx.Model(c).Updates(map[string]any{"title": c.Title, "updated_at": now}).Error
 	})
 	if err != nil {
 		return nil, nil, err
