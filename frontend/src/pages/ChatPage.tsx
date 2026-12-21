@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import ChatInput from '../components/ChatInput';
 import ConversationSidebar from '../components/ConversationSidebar';
@@ -32,8 +32,16 @@ export default function ChatPage() {
   const [panelOpen, setPanelOpen] = useState(false);
   // Mensagens da conversa em memória (após enviar), para não rebuscar ao navegar de /chat para /chat/:id.
   const [local, setLocal] = useState<{ id: string; messages: ChatMessage[] } | null>(null);
-  const [asking, setAsking] = useState<string | null>(null);
-  const [failed, setFailed] = useState<{ text: string; message: string } | null>(null);
+  // convId = conversa de origem do envio (null = tela nova); só aparece nela.
+  const [pending, setPending] = useState<{ convId: string | null; text: string } | null>(null);
+  const [failedAll, setFailedAll] = useState<{ convId: string | null; text: string; message: string } | null>(null);
+  const here = id ?? null;
+  const idRef = useRef(here);
+  useEffect(() => {
+    idRef.current = here;
+  }, [here]);
+  const asking = pending?.convId === here ? pending.text : null;
+  const failed = failedAll?.convId === here ? failedAll : null;
 
   useEffect(() => {
     let live = true;
@@ -54,10 +62,10 @@ export default function ChatPage() {
   const loadError = !mine && !!loaded.error && !notFound;
   const busy = asking !== null;
 
-  const send = async (text: string) => {
-    setAsking(text);
-    setFailed(null);
-    let cid = id;
+  const send = async (text: string, from: string | null = here) => {
+    setPending({ convId: from, text });
+    setFailedAll(null);
+    let cid = from ?? undefined;
     let created = false;
     try {
       if (!cid) {
@@ -67,18 +75,22 @@ export default function ChatPage() {
       const res = await sendMessage(cid, text);
       setLocal({ id: cid, messages: [...messages, ...res.messages] });
       setList((l) => ({ status: 'ok', items: upsert(l.items, res.conversation) }));
-      if (created) navigate(`/chat/${cid}`, { replace: true });
+      if (created && idRef.current === from) navigate(`/chat/${cid}`, { replace: true });
     } catch (e) {
-      setFailed({ text, message: errorText(e) });
-      // Não deixa conversa vazia para trás; a próxima tentativa cria outra.
-      if (created && cid) void deleteConversation(cid).catch(() => undefined);
+      setFailedAll({ convId: from, text, message: errorText(e) });
+      // Só apaga a conversa vazia se o servidor garantiu que não gravou (5xx); em rede/timeout pode ter gravado.
+      if (created && cid && e instanceof ApiError && e.status >= 500) void deleteConversation(cid).catch(() => undefined);
     } finally {
-      setAsking(null);
+      setPending(null);
     }
   };
 
   const remove = async (target: string) => {
-    await deleteConversation(target);
+    try {
+      await deleteConversation(target);
+    } catch (e) {
+      if (!(e instanceof ApiError && e.status === 404)) throw e;
+    }
     setList((l) => ({ ...l, items: l.items.filter((c) => c.id !== target) }));
     if (target === id) navigate('/chat');
   };
@@ -157,7 +169,7 @@ export default function ChatPage() {
                   <q className="line-clamp-2 text-mist">{failed.text}</q>
                   <button
                     type="button"
-                    onClick={() => void send(failed.text)}
+                    onClick={() => void send(failed.text, failed.convId)}
                     className="self-start border border-red-300 px-3 py-1 hover:bg-red-300 hover:text-ink focus-visible:outline-2 focus-visible:outline-white"
                   >
                     Tentar de novo
