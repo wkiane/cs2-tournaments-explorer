@@ -11,6 +11,7 @@ Base de um projeto web: API em Go + Fiber (MVC) e interface em React + TypeScrip
 ## Pré-requisitos
 
 - Go, Node.js com npm e Docker.
+- `jq` e `curl` (os exemplos de teste usam `jq` para ler o JSON).
 - Postgres rodando no container `6bb186599caa` (porta 5432). Bancos: `hltv_rag` (dev) e `hltv_rag_test` (testes).
 - Redis rodando no container `ad6df7a21933` (porta 6379).
 
@@ -41,6 +42,11 @@ Base de um projeto web: API em Go + Fiber (MVC) e interface em React + TypeScrip
    | `OPENCODE_API_KEY` | chave do LLM do chat; sem ela o chat responde `503` |
    | `OPENCODE_BASE_URL` | API do LLM; padrão `https://opencode.ai/inference/go/openai/v1` |
    | `LLM_MODEL` | modelo do chat; padrão `glm-5.3-flash` |
+   | `CHAT_LIMIT_PER_MINUTE` | perguntas por IP por minuto; padrão `10` |
+   | `CHAT_LIMIT_PER_DAY` | perguntas por IP por dia (UTC); padrão `200` |
+   | `CHAT_LIMIT_GLOBAL_PER_DAY` | perguntas de todos os IPs por dia (UTC); padrão `1000` |
+
+   Os três limites precisam ser inteiros maiores que zero. Valor inválido ou `0` impede a API de subir, com a mensagem `config: CHAT_LIMIT_... deve ser um inteiro > 0`.
 
 2. Na raiz, suba tudo de uma vez:
 
@@ -136,7 +142,9 @@ Pergunte em português sobre os dados de CS2 importados. Exemplos: "Quanto foi a
 
 Na tela `/chat`, as conversas salvas aparecem numa sidebar (até 100, as mais recentes primeiro). Cada conversa tem URL própria (`/chat/:id`). "Nova conversa" abre uma conversa vazia, e o botão de apagar pede confirmação. Em tela estreita, a sidebar vira o painel "Conversas", que pode ser recolhido. Cada resposta mostra os chips das ferramentas que o agente consultou.
 
-A conversa só é criada quando você envia a primeira pergunta. O título é essa pergunta, cortada em 60 caracteres. Se o modelo falhar, nada é gravado e o texto fica disponível para "Tentar de novo".
+A conversa só é criada quando você envia a primeira pergunta. O título é essa pergunta, cortada em 60 caracteres; se for maior, ganha "…" no fim (61 caracteres no total).
+
+Se o modelo falhar (502/503) ou o servidor recusar a pergunta com 429, nada é gravado e o texto fica disponível para "Tentar de novo". Se a falha for de rede ou timeout, a conversa vazia criada para a pergunta pode ficar na sidebar: o front só apaga a conversa vazia quando o servidor respondeu 429 ou 5xx. Apague-a pelo botão da sidebar.
 
 Migration: as tabelas `conversations` e `chat_messages` vêm da `000002`. Aplique com `make migrate-up` dentro de `backend/`.
 
@@ -167,6 +175,29 @@ ID=$(curl -s -X POST http://localhost:3000/api/conversations | jq -r .id)
 curl -s -X POST http://localhost:3000/api/conversations/$ID/messages -H 'Content-Type: application/json' -d '{"content":"Quanto foi a final do major?"}'
 ```
 
+### Rate limit
+
+`POST /api/conversations/:id/messages` tem limite no Redis, para o chat não gastar a cota do OpenCode num ataque. São três janelas fixas em UTC:
+
+| Janela | Variável | Padrão |
+|---|---|---|
+| por IP, por minuto | `CHAT_LIMIT_PER_MINUTE` | 10 |
+| por IP, por dia | `CHAT_LIMIT_PER_DAY` | 200 |
+| global, por dia | `CHAT_LIMIT_GLOBAL_PER_DAY` | 1000 |
+
+- IPv6 é agrupado por /64, porque um cliente costuma ter o bloco inteiro.
+- O limite é checado antes de tudo. Pergunta bloqueada não chama o LLM e não grava nada.
+- Só as perguntas que passam contam.
+- Ao estourar uma janela, a API responde `429 RATE_LIMITED` com `Retry-After` (segundos até liberar). Se o Redis estiver fora ou não responder em 1 s, responde `503 RATE_LIMIT_UNAVAILABLE`: fail-closed, de propósito. Detalhes em [docs/api-contract.md](docs/api-contract.md), seção Rate limit.
+
+Na tela `/chat`, o 429 mostra "Muitas perguntas seguidas. Tente de novo em X", com contagem regressiva. Enviar, "Tentar de novo" e as sugestões ficam desabilitados em todas as conversas até liberar, e o texto digitado é mantido.
+
+Para zerar os limites em dev, apague as chaves `hltv_rag:ratelimit:*` no Redis (o prefixo segue `REDIS_PREFIX`):
+
+```bash
+docker exec ad6df7a21933 sh -c "redis-cli --scan --pattern 'hltv_rag:ratelimit:*' | xargs -r redis-cli del"
+```
+
 ### Modelos testados
 
 A tabela vem de um teste manual com 6 perguntas.
@@ -179,20 +210,23 @@ A tabela vem de um teste manual com 6 perguntas.
 
 ### Problemas comuns
 
-- `503`: a `OPENCODE_API_KEY` está vazia ou ausente no `backend/.env`.
+- `503` `AI_UNAVAILABLE` ("chave do LLM não configurada"): a `OPENCODE_API_KEY` está vazia ou ausente no `backend/.env`.
+- `503` `RATE_LIMIT_UNAVAILABLE` ("temporariamente indisponível"): o Redis está fora ou lento. Confira `curl -s http://localhost:3000/api/health` (o campo `redis` deve ser `ok`) e suba o Redis com `make services` na raiz.
+- `429` `RATE_LIMITED` ("Muitas perguntas seguidas"): limite atingido. Espere o tempo indicado; para zerar em dev, veja [Rate limit](#rate-limit).
 - `502` com a chave certa no `.env`: se a API subiu com `go run ./cmd/api` direto, uma `OPENCODE_API_KEY` exportada no shell pode ter prioridade sobre o `.env`. Rode `env -u OPENCODE_API_KEY go run ./cmd/api` dentro de `backend/`. Com `make run` ou `make dev`, o `.env` prevalece sobre o shell.
 
 ### Limitações
 
 - Sem login: todas as conversas são visíveis a quem acessa a API (uso local).
-- Sem rate limit (adicionar antes de publicar).
+- Rate limit por IP: atrás de proxy (nginx, Cloudflare, PaaS), configure `TrustProxy` no `fiber.Config` (em `backend/internal/routes/routes.go`; hoje não está configurado). Sem isso, todos os visitantes compartilham o IP do proxy, e o limite por IP vira um limite único para todos.
 - Sem streaming.
 
 ## Como testar
 
-Na raiz, backend e frontend juntos:
+Na raiz, backend e frontend juntos. Na primeira vez, instale as dependências do frontend antes (`make test` não instala):
 
 ```bash
+make install      # npm install em frontend/, só se node_modules não existir
 make test
 ```
 
@@ -201,7 +235,7 @@ Separados:
 Backend (em `backend/`):
 
 ```bash
-make test         # aplica migrations no banco de teste (se houver) e roda go test
+make test         # aplica migrations no banco de teste e roda go test -p 1 (pacotes compartilham hltv_rag_test)
 make vet
 make migrate-up   # aplica migrations no banco de dev
 ```
