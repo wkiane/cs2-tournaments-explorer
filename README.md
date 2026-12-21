@@ -1,6 +1,6 @@
 # hltv-rag
 
-Base de um projeto web: API em Go + Fiber (MVC) e interface em React + TypeScript + Tailwind. Hoje existe `GET /api/health`, rotas de dados de CS2, telas de classificação, partidas e equipe, e um chat com IA sobre esses dados.
+Base de um projeto web: API em Go + Fiber (MVC) e interface em React + TypeScript + Tailwind. Hoje existe `GET /api/health`, rotas de dados de CS2, telas de classificação, partidas e equipe, e um chat com IA sobre esses dados, com conversas salvas no Postgres.
 
 ## Estrutura
 
@@ -38,6 +38,9 @@ Base de um projeto web: API em Go + Fiber (MVC) e interface em React + TypeScrip
    | `REDIS_ADDR` | endereço do Redis |
    | `REDIS_PREFIX` | prefixo de chaves e filas |
    | `CORS_ORIGINS` | opcional; lista separada por vírgula; padrão `http://localhost:5173`; `*` é recusado |
+   | `OPENCODE_API_KEY` | chave do LLM do chat; sem ela o chat responde `503` |
+   | `OPENCODE_BASE_URL` | API do LLM; padrão `https://opencode.ai/inference/go/openai/v1` |
+   | `LLM_MODEL` | modelo do chat; padrão `glm-5.3-flash` |
 
 2. Na raiz, suba tudo de uma vez:
 
@@ -125,45 +128,65 @@ Com `make dev` no ar, abra no navegador (http://localhost:5173):
 - http://localhost:5173/matches : partidas, com filtro por evento e 10/20/50 por página.
 - http://localhost:5173/teams/furia : equipe, com V-D, colocações e partidas.
 - http://localhost:5173/status : status da API (antiga tela `/`).
-- http://localhost:5173/chat : chat com IA (link "Chat" no menu).
+- http://localhost:5173/chat : chat com IA e lista de conversas salvas; conversa aberta em `/chat/:id`.
 
 ## Chat com IA
 
-Pergunte em português sobre os dados de CS2 importados. Exemplos: "Quanto foi a final do major?", "Quem foi campeão?", "Como foi a FURIA no evento?".
+Pergunte em português sobre os dados de CS2 importados. Exemplos: "Quanto foi a final do major?", "E quem ficou em segundo?".
 
-Na tela `/chat`, cada resposta mostra os chips das ferramentas que o agente consultou. "Nova conversa" limpa o histórico.
+Na tela `/chat`, as conversas salvas aparecem numa sidebar (até 100, as mais recentes primeiro). Cada conversa tem URL própria (`/chat/:id`). "Nova conversa" abre uma conversa vazia, e o botão de apagar pede confirmação. Em tela estreita, a sidebar vira o painel "Conversas", que pode ser recolhido. Cada resposta mostra os chips das ferramentas que o agente consultou.
 
-Endpoint `POST /api/chat`: detalhes em [docs/api-contract.md](docs/api-contract.md), seção Chat.
+A conversa só é criada quando você envia a primeira pergunta. O título é essa pergunta, cortada em 60 caracteres. Se o modelo falhar, nada é gravado e o texto fica disponível para "Tentar de novo".
 
-Como funciona:
+Migration: as tabelas `conversations` e `chat_messages` vêm da `000002`. Aplique com `make migrate-up` dentro de `backend/`.
+
+### Como funciona
 
 - O backend Go roda um loop de tool calling: no máximo 5 iterações e timeout de 60s por pergunta.
 - O LLM vem do OpenCode Go (API compatível com OpenAI, SDK `openai-go/v3`).
 - Ferramentas só de leitura sobre o Postgres: `list_events`, `get_standings`, `search_matches`, `get_team`.
-- Sem estado no servidor: o front reenvia o histórico (últimas 20 mensagens) a cada pergunta.
+- O histórico fica no servidor: o backend envia ao modelo as últimas 20 mensagens salvas mais a pergunta nova. Por isso perguntas de acompanhamento funcionam.
+- Configuração: `OPENCODE_API_KEY`, `OPENCODE_BASE_URL` e `LLM_MODEL` em `backend/.env` (ver [Como subir](#como-subir)).
 
-Configuração em `backend/.env`:
+### Endpoints
 
-| Variável | Para quê |
-|---|---|
-| `OPENCODE_API_KEY` | obrigatória; sem ela `POST /api/chat` responde `503` |
-| `OPENCODE_BASE_URL` | padrão `https://opencode.ai/inference/go/openai/v1` |
-| `LLM_MODEL` | padrão `glm-5.3-flash`; trocar de modelo é só mudar o `.env` |
+Base `http://localhost:3000/api`:
 
-Modelos testados: glm-5.3-flash (padrão; 6/6 corretas, 2-9 s), hy4-flash (mais barato, 5/6), mimo-v2.6-flash (5/6, mais lento).
+- `GET /conversations`: lista as conversas, da mais recente para a mais antiga.
+- `POST /conversations`: cria uma conversa vazia (`201`).
+- `GET /conversations/:id`: conversa com todas as mensagens.
+- `DELETE /conversations/:id`: apaga a conversa e as mensagens (`204`).
+- `POST /conversations/:id/messages`: envia uma pergunta `{"content": "..."}` e grava pergunta e resposta (`201`).
+
+`POST /api/chat` foi removido. Formato, erros e regras: [docs/api-contract.md](docs/api-contract.md), seção Chat.
 
 Teste rápido com a API no ar:
 
 ```bash
-curl -s -X POST localhost:3000/api/chat -H 'Content-Type: application/json' -d '{"sessionId":"abc-1","messages":[{"role":"user","content":"quanto foi a final do major?"}]}'
+ID=$(curl -s -X POST http://localhost:3000/api/conversations | jq -r .id)
+curl -s -X POST http://localhost:3000/api/conversations/$ID/messages -H 'Content-Type: application/json' -d '{"content":"Quanto foi a final do major?"}'
 ```
 
-Problemas comuns:
+### Modelos testados
 
-- `502` com a chave certa no `.env`: uma `OPENCODE_API_KEY` exportada no shell tem prioridade sobre a do `.env` (o godotenv não sobrescreve). Rode o backend com `env -u OPENCODE_API_KEY`.
-- `503`: a chave está vazia ou ausente no `.env`.
+A tabela vem de um teste manual com 6 perguntas.
 
-Limitações: sem rate limit (uso local; adicionar antes de publicar), sem streaming, sem conversas persistidas.
+| Modelo | Resultado |
+|---|---|
+| `glm-5.3-flash` (padrão) | 6/6 corretas, 2-9 s |
+| `hy4-flash` | 5/6, mais barato |
+| `mimo-v2.6-flash` | 5/6, mais lento |
+
+### Problemas comuns
+
+- `503`: a `OPENCODE_API_KEY` está vazia ou ausente no `backend/.env`.
+- `502` com a chave certa no `.env`: se a API subiu com `go run ./cmd/api` direto, uma `OPENCODE_API_KEY` exportada no shell pode ter prioridade sobre o `.env`. Rode `env -u OPENCODE_API_KEY go run ./cmd/api` dentro de `backend/`. Com `make run` ou `make dev`, o `.env` prevalece sobre o shell.
+
+### Limitações
+
+- Sem login: todas as conversas são visíveis a quem acessa a API (uso local).
+- Sem rate limit (adicionar antes de publicar).
+- Sem streaming.
 
 ## Como testar
 
