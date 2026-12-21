@@ -116,14 +116,16 @@ func realLimiter(t *testing.T, perMin int) fiber.Handler {
 	rdb := database.ConnectRedis(os.Getenv("REDIS_ADDR"))
 	prefix := "test_rl_routes_" + strconv.FormatInt(time.Now().UnixNano(), 36)
 	t.Cleanup(func() {
-		keys, _ := rdb.Keys(t.Context(), prefix+":*").Result()
+		ctx := context.Background() // t.Context() já está cancelado dentro do Cleanup
+		keys, _ := rdb.Keys(ctx, prefix+":*").Result()
 		if len(keys) > 0 {
-			rdb.Del(t.Context(), keys...)
+			rdb.Del(ctx, keys...)
 		}
 		rdb.Close()
 	})
 	return middleware.RateLimit(middleware.RateLimitConfig{
 		Redis: rdb, Prefix: prefix, PerMinute: perMin, PerDay: 100, GlobalPerDay: 100,
+		Now: func() time.Time { return time.Date(2026, 3, 10, 12, 0, 20, 0, time.UTC) },
 	})
 }
 

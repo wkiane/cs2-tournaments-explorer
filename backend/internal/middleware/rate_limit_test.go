@@ -1,6 +1,7 @@
 package middleware_test
 
 import (
+	"context"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -19,6 +20,7 @@ import (
 )
 
 type rlEnv struct {
+	prefix string
 	rdb    *redis.Client
 	now    time.Time
 	app    *fiber.App
@@ -38,12 +40,13 @@ func newRL(t *testing.T, perMin, perDay, global int, rdb *redis.Client) *rlEnv {
 	t.Cleanup(func() {
 		c := database.ConnectRedis(os.Getenv("REDIS_ADDR"))
 		defer c.Close()
-		keys, _ := c.Keys(t.Context(), prefix+":*").Result()
+		ctx := context.Background() // t.Context() já está cancelado dentro do Cleanup
+		keys, _ := c.Keys(ctx, prefix+":*").Result()
 		if len(keys) > 0 {
-			c.Del(t.Context(), keys...)
+			c.Del(ctx, keys...)
 		}
 	})
-	e := &rlEnv{rdb: rdb, now: time.Date(2026, 3, 10, 12, 0, 20, 0, time.UTC)}
+	e := &rlEnv{prefix: prefix, rdb: rdb, now: time.Date(2026, 3, 10, 12, 0, 20, 0, time.UTC)}
 	e.app = fiber.New(fiber.Config{ErrorHandler: middleware.ErrorHandler,
 		ProxyHeader: "X-Test-IP", TrustProxy: true, TrustProxyConfig: fiber.TrustProxyConfig{Loopback: true, Private: true, Proxies: []string{"0.0.0.0"}}}) // só para simular IPs
 	e.app.Post("/x", middleware.RateLimit(middleware.RateLimitConfig{
@@ -156,6 +159,78 @@ func TestRateLimit_RedisIndisponivelResponde503(t *testing.T) {
 func TestRateLimitUnavailable_Responde503(t *testing.T) {
 	app := fiber.New(fiber.Config{ErrorHandler: middleware.ErrorHandler})
 	app.Post("/x", middleware.RateLimitUnavailable())
+
+	resp, err := app.Test(httptest.NewRequest(http.MethodPost, "/x", nil))
+
+	require.NoError(t, err)
+	assert.Equal(t, 503, resp.StatusCode)
+}
+
+func (e *rlEnv) counters(t *testing.T) map[string]string {
+	t.Helper()
+	ctx := context.Background()
+	keys, err := e.rdb.Keys(ctx, e.prefix+":*").Result()
+	require.NoError(t, err)
+	out := map[string]string{}
+	for _, k := range keys {
+		out[k] = e.rdb.Get(ctx, k).Val()
+	}
+	return out
+}
+
+func TestRateLimit_BloqueadasNaoIncrementamContadores(t *testing.T) {
+	e := newRL(t, 1, 100, 100, nil)
+	e.post(t, "1.1.1.1")
+	before := e.counters(t)
+	require.Len(t, before, 3)
+
+	for range 5 {
+		resp, _ := e.post(t, "1.1.1.1")
+		require.Equal(t, 429, resp.StatusCode)
+	}
+
+	assert.Equal(t, before, e.counters(t))
+}
+
+func TestRateLimit_IPEstouradoNaoConsomeOGlobal(t *testing.T) {
+	e := newRL(t, 1, 100, 3, nil)
+	e.post(t, "1.1.1.1")
+	for range 10 {
+		e.post(t, "1.1.1.1") // bloqueadas
+	}
+
+	for _, ip := range []string{"2.2.2.2", "3.3.3.3"} {
+		resp, _ := e.post(t, ip)
+		assert.Equal(t, 200, resp.StatusCode, ip)
+	}
+	resp, _ := e.post(t, "4.4.4.4")
+	assert.Equal(t, 429, resp.StatusCode)
+}
+
+func TestRateLimit_MensagemNomeiaJanelaDoMaiorRetryAfter(t *testing.T) {
+	e := newRL(t, 1, 1, 100, nil)
+	e.post(t, "1.1.1.1")
+
+	_, body := e.post(t, "1.1.1.1") // minuto e dia estouram; o dia dura mais
+
+	assert.Contains(t, body, "por dia")
+}
+
+func TestRateLimit_IPv6AgrupadoPorSlash64(t *testing.T) {
+	e := newRL(t, 1, 100, 100, nil)
+	resp, _ := e.post(t, "2001:db8:1:2::1")
+	require.Equal(t, 200, resp.StatusCode)
+
+	resp, _ = e.post(t, "2001:db8:1:2:ffff::9")
+	assert.Equal(t, 429, resp.StatusCode)
+
+	resp, _ = e.post(t, "2001:db8:1:3::1")
+	assert.Equal(t, 200, resp.StatusCode)
+}
+
+func TestRateLimit_RedisNilResponde503(t *testing.T) {
+	app := fiber.New(fiber.Config{ErrorHandler: middleware.ErrorHandler})
+	app.Post("/x", middleware.RateLimit(middleware.RateLimitConfig{PerMinute: 1, PerDay: 1, GlobalPerDay: 1}))
 
 	resp, err := app.Test(httptest.NewRequest(http.MethodPost, "/x", nil))
 
