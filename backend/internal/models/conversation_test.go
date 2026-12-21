@@ -1,7 +1,6 @@
 package models_test
 
 import (
-	"gorm.io/driver/postgres"
 	"os"
 	"strings"
 	"sync"
@@ -10,6 +9,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
 
 	"github.com/willa/claude_tempplate/backend/internal/models"
@@ -31,6 +31,8 @@ func TestCreateConversation(t *testing.T) {
 
 func TestListConversations_OrdemELimite(t *testing.T) {
 	db := testutil.DB(t)
+	require.NoError(t, db.Exec("LOCK TABLE conversations IN EXCLUSIVE MODE").Error)
+	require.NoError(t, db.Exec("DELETE FROM conversations").Error)
 	base := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 	mk := func(created, updated time.Time) string {
 		c, err := models.CreateConversation(db)
@@ -59,6 +61,7 @@ func TestListConversations_OrdemELimite(t *testing.T) {
 
 func TestListConversations_Vazio(t *testing.T) {
 	db := testutil.DB(t)
+	require.NoError(t, db.Exec("LOCK TABLE conversations IN EXCLUSIVE MODE").Error)
 	require.NoError(t, db.Exec("DELETE FROM conversations").Error)
 
 	got, err := models.ListConversations(db)
@@ -250,4 +253,16 @@ func TestAddExchange_TimestampsIguaisAoBanco(t *testing.T) {
 	require.NoError(t, err)
 	assert.True(t, saved[0].CreatedAt.Equal(msgs[0].CreatedAt))
 	assert.True(t, saved[1].CreatedAt.Equal(msgs[1].CreatedAt))
+}
+
+func TestCreateConversation_TimestampsIguaisAoBanco(t *testing.T) {
+	db := testutil.DB(t)
+
+	c, err := models.CreateConversation(db)
+	require.NoError(t, err)
+
+	stored, err := models.FindConversation(db, c.ID)
+	require.NoError(t, err)
+	assert.True(t, stored.CreatedAt.Equal(c.CreatedAt))
+	assert.True(t, stored.UpdatedAt.Equal(c.UpdatedAt))
 }

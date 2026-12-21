@@ -86,6 +86,7 @@ func TestConversationController_Create_201(t *testing.T) {
 
 func TestConversationController_Index_200(t *testing.T) {
 	db := testutil.DB(t)
+	require.NoError(t, db.Exec("LOCK TABLE conversations IN EXCLUSIVE MODE").Error)
 	require.NoError(t, db.Exec("DELETE FROM conversations").Error)
 	id := newConv(t, db)
 
@@ -99,6 +100,7 @@ func TestConversationController_Index_200(t *testing.T) {
 
 func TestConversationController_Index_Vazio(t *testing.T) {
 	db := testutil.DB(t)
+	require.NoError(t, db.Exec("LOCK TABLE conversations IN EXCLUSIVE MODE").Error)
 	require.NoError(t, db.Exec("DELETE FROM conversations").Error)
 
 	status, body := call(t, convApp(db, nil), "GET", "/conversations", "")
@@ -286,4 +288,13 @@ func TestConversationController_SendMessage_TimestampsBatemComGET(t *testing.T) 
 	assert.Equal(t, got["conversation"], posted["conversation"])
 	assert.Equal(t, got["messages"], posted["messages"])
 	assert.True(t, strings.HasSuffix(posted["conversation"].(map[string]any)["updatedAt"].(string), "Z"))
+}
+
+func TestConversationController_Create_TimestampsBatemComGET(t *testing.T) {
+	app := convApp(testutil.DB(t), nil)
+
+	_, created := call(t, app, "POST", "/conversations", "")
+	_, got := call(t, app, "GET", "/conversations/"+created["id"].(string), "")
+
+	assert.Equal(t, got["conversation"], created)
 }
