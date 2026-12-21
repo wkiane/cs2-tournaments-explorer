@@ -2,12 +2,14 @@
 package agent
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
 	"unicode/utf8"
 
+	"github.com/gofiber/fiber/v3/log"
 	"gorm.io/gorm"
 
 	"github.com/willa/claude_tempplate/backend/internal/models"
@@ -45,8 +47,8 @@ var toolDefs = []toolDef{
 
 // RunTool executa uma ferramenta e devolve o resultado como JSON compacto (até 8KB).
 // Qualquer falha vira texto "erro: ..." para o modelo corrigir a chamada.
-func RunTool(db *gorm.DB, name, args string) string {
-	out, err := runTool(db, name, args)
+func RunTool(ctx context.Context, db *gorm.DB, name, args string) string {
+	out, err := runTool(db.WithContext(ctx), name, args)
 	if err != nil {
 		return "erro: " + err.Error()
 	}
@@ -98,7 +100,7 @@ func runTool(db *gorm.DB, name, args string) (any, error) {
 func listEvents(db *gorm.DB) (any, error) {
 	evs, err := models.ListEvents(db)
 	if err != nil {
-		return nil, err
+		return nil, dbErr(err)
 	}
 	out := make([]map[string]any, len(evs))
 	for i, e := range evs {
@@ -121,7 +123,7 @@ func standings(db *gorm.DB, slug string) (any, error) {
 	}
 	rows, err := models.EventStandings(db, ev.ID)
 	if err != nil {
-		return nil, err
+		return nil, dbErr(err)
 	}
 	out := make([]map[string]any, len(rows))
 	for i, r := range rows {
@@ -155,7 +157,7 @@ func searchMatches(db *gorm.DB, event, team, stage string, limit *int) (any, err
 	}
 	ms, total, err := models.ListMatches(db, f)
 	if err != nil {
-		return nil, err
+		return nil, dbErr(err)
 	}
 	out := make([]map[string]any, len(ms))
 	for i, m := range ms {
@@ -170,9 +172,9 @@ func searchMatches(db *gorm.DB, event, team, stage string, limit *int) (any, err
 		}
 		switch {
 		case m.WinnerTeamID == nil:
-		case *m.WinnerTeamID == m.Team1.ID:
+		case *m.WinnerTeamID == m.Team1ID:
 			row["winner"] = m.Team1.Name
-		default:
+		case *m.WinnerTeamID == m.Team2ID:
 			row["winner"] = m.Team2.Name
 		}
 		out[i] = row
@@ -187,11 +189,11 @@ func team(db *gorm.DB, slug string) (any, error) {
 	}
 	wins, losses, err := models.TeamRecord(db, tm.ID)
 	if err != nil {
-		return nil, err
+		return nil, dbErr(err)
 	}
 	evs, err := models.TeamEvents(db, tm.ID)
 	if err != nil {
-		return nil, err
+		return nil, dbErr(err)
 	}
 	events := make([]map[string]any, len(evs))
 	for i, e := range evs {
@@ -205,5 +207,11 @@ func lookupErr(err error, msg string) error {
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return errors.New(msg)
 	}
+	return dbErr(err)
+}
+
+// dbErr loga o erro real e devolve ao modelo só uma mensagem genérica.
+func dbErr(err error) error {
+	log.Errorf("agent: tool: %v", err)
 	return errors.New("falha ao consultar o banco")
 }

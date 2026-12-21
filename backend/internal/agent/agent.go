@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strings"
 
 	"github.com/openai/openai-go/v3"
 	"gorm.io/gorm"
@@ -14,6 +15,8 @@ const maxIterations = 5
 const systemPrompt = `Você é um assistente de dados de CS2 (Counter-Strike 2). Responda em português do Brasil, só com base nos resultados das ferramentas; nunca invente placares, datas ou equipes.
 Se as ferramentas não trouxerem a resposta, diga que não encontrou. Use list_events para descobrir os slugs dos eventos e das equipes antes de filtrar.
 Seja curto e direto. Ao falar de uma partida, cite o placar e o evento.`
+
+var ErrEmptyReply = errors.New("agent: resposta final vazia")
 
 var ErrTooManyIterations = errors.New("agent: limite de iterações de ferramentas excedido")
 
@@ -68,24 +71,35 @@ func (a *Agent) Run(ctx context.Context, sessionID string, history []Message) (*
 		}
 	}
 	res := &Result{ToolCalls: []ToolCall{}}
-	for range maxIterations {
-		reply, err := a.llm.Chat(ctx, sessionID, msgs, a.tools)
+	for i := range maxIterations {
+		tools := a.tools
+		if i == maxIterations-1 {
+			tools = nil // última chance: sem ferramentas, o modelo precisa responder
+		}
+		reply, err := a.llm.Chat(ctx, sessionID, msgs, tools)
 		if err != nil {
 			return nil, err
 		}
 		if len(reply.ToolCalls) == 0 {
+			if strings.TrimSpace(reply.Content) == "" {
+				return nil, ErrEmptyReply
+			}
 			res.Reply = reply.Content
 			return res, nil
+		}
+		if tools == nil {
+			break
 		}
 		msgs = append(msgs, reply.ToParam())
 		for _, tc := range reply.ToolCalls {
 			args := tc.Function.Arguments
 			input := json.RawMessage(args)
-			if !json.Valid(input) {
-				input = json.RawMessage(`{}`)
+			var obj map[string]json.RawMessage
+			if json.Unmarshal(input, &obj) != nil || obj == nil {
+				input = json.RawMessage(`{}`) // o front espera sempre um objeto
 			}
 			res.ToolCalls = append(res.ToolCalls, ToolCall{tc.Function.Name, input})
-			msgs = append(msgs, openai.ToolMessage(RunTool(a.db, tc.Function.Name, args), tc.ID))
+			msgs = append(msgs, openai.ToolMessage(RunTool(ctx, a.db, tc.Function.Name, args), tc.ID))
 		}
 	}
 	return nil, ErrTooManyIterations
