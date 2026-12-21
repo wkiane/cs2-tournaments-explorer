@@ -1,6 +1,6 @@
 # hltv-rag
 
-Base de um projeto web: API em Go + Fiber (MVC) e interface em React + TypeScript + Tailwind. Hoje existe `GET /api/health`, rotas de dados de CS2 e telas de classificação, partidas e equipe.
+Base de um projeto web: API em Go + Fiber (MVC) e interface em React + TypeScript + Tailwind. Hoje existe `GET /api/health`, rotas de dados de CS2, telas de classificação, partidas e equipe, e um chat com IA sobre esses dados.
 
 ## Estrutura
 
@@ -125,6 +125,45 @@ Com `make dev` no ar, abra no navegador (http://localhost:5173):
 - http://localhost:5173/matches : partidas, com filtro por evento e 10/20/50 por página.
 - http://localhost:5173/teams/furia : equipe, com V-D, colocações e partidas.
 - http://localhost:5173/status : status da API (antiga tela `/`).
+- http://localhost:5173/chat : chat com IA (link "Chat" no menu).
+
+## Chat com IA
+
+Pergunte em português sobre os dados de CS2 importados. Exemplos: "Quanto foi a final do major?", "Quem foi campeão?", "Como foi a FURIA no evento?".
+
+Na tela `/chat`, cada resposta mostra os chips das ferramentas que o agente consultou. "Nova conversa" limpa o histórico.
+
+Endpoint `POST /api/chat`: detalhes em [docs/api-contract.md](docs/api-contract.md), seção Chat.
+
+Como funciona:
+
+- O backend Go roda um loop de tool calling: no máximo 5 iterações e timeout de 60s por pergunta.
+- O LLM vem do OpenCode Go (API compatível com OpenAI, SDK `openai-go/v3`).
+- Ferramentas só de leitura sobre o Postgres: `list_events`, `get_standings`, `search_matches`, `get_team`.
+- Sem estado no servidor: o front reenvia o histórico (últimas 20 mensagens) a cada pergunta.
+
+Configuração em `backend/.env`:
+
+| Variável | Para quê |
+|---|---|
+| `OPENCODE_API_KEY` | obrigatória; sem ela `POST /api/chat` responde `503` |
+| `OPENCODE_BASE_URL` | padrão `https://opencode.ai/inference/go/openai/v1` |
+| `LLM_MODEL` | padrão `glm-5.3-flash`; trocar de modelo é só mudar o `.env` |
+
+Modelos testados: glm-5.3-flash (padrão; 6/6 corretas, 2-9 s), hy4-flash (mais barato, 5/6), mimo-v2.6-flash (5/6, mais lento).
+
+Teste rápido com a API no ar:
+
+```bash
+curl -s -X POST localhost:3000/api/chat -H 'Content-Type: application/json' -d '{"sessionId":"abc-1","messages":[{"role":"user","content":"quanto foi a final do major?"}]}'
+```
+
+Problemas comuns:
+
+- `502` com a chave certa no `.env`: uma `OPENCODE_API_KEY` exportada no shell tem prioridade sobre a do `.env` (o godotenv não sobrescreve). Rode o backend com `env -u OPENCODE_API_KEY`.
+- `503`: a chave está vazia ou ausente no `.env`.
+
+Limitações: sem rate limit (uso local; adicionar antes de publicar), sem streaming, sem conversas persistidas.
 
 ## Como testar
 
