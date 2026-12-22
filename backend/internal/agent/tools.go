@@ -45,6 +45,15 @@ var toolDefs = []toolDef{
 		props: map[string]any{"team": str("slug da equipe")}, required: []string{"team"}},
 }
 
+// ToolNames lista as ferramentas existentes (o eval valida o gabarito contra ela).
+func ToolNames() []string {
+	names := make([]string, len(toolDefs))
+	for i, d := range toolDefs {
+		names[i] = d.name
+	}
+	return names
+}
+
 // RunTool executa uma ferramenta e devolve o resultado como JSON compacto (até 8KB).
 // Qualquer falha vira texto "erro: ..." para o modelo corrigir a chamada.
 func RunTool(ctx context.Context, db *gorm.DB, name, args string) string {
