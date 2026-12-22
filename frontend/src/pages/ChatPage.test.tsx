@@ -298,17 +298,48 @@ describe('ChatPage', () => {
     expect(screen.queryByText('resposta nova')).not.toBeInTheDocument();
   });
 
-  /** Finge uma página maior que a janela, com o usuário no fim; devolve o espião da rolagem. */
-  const fakeScroll = () => {
+  /**
+   * Finge uma janela de 768px com a lateral muito mais alta que a conversa (página de 3000px).
+   * `end` é onde a coluna da conversa termina; devolve o espião da rolagem.
+   */
+  const fakeScroll = (end = 900) => {
     const scrolled = vi.fn();
     Object.defineProperty(document.documentElement, 'scrollTop', { configurable: true, get: () => 0, set: scrolled });
-    onTestFinished(() => void Reflect.deleteProperty(document.documentElement, 'scrollTop'));
+    Object.defineProperty(document.documentElement, 'scrollHeight', { configurable: true, get: () => 3000 });
+    const rect = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      // Só a coluna da conversa (a que contém o campo de texto) tem tamanho.
+      return { bottom: this.querySelector(':scope > form') ? end : 0 } as DOMRect;
+    });
+    onTestFinished(() => {
+      Reflect.deleteProperty(document.documentElement, 'scrollTop');
+      Reflect.deleteProperty(document.documentElement, 'scrollHeight');
+      rect.mockRestore();
+    });
     return scrolled;
   };
 
+  it('acompanha o fim da conversa, não o da página, quando a lateral é mais alta', async () => {
+    const calls = control();
+    const scrolled = fakeScroll(830);
+    setup();
+    await ask('oi');
+    scrolled.mockClear();
+    act(() => calls.a.on.onDelta?.('texto'));
+    await waitFor(() => expect(scrolled).toHaveBeenLastCalledWith(830 - 768));
+  });
+
+  it('não rola quando a conversa termina antes do fim da janela', async () => {
+    const calls = control();
+    const scrolled = fakeScroll(500);
+    setup();
+    await ask('oi');
+    act(() => calls.a.on.onTool?.({ name: 'list_events', input: {} }));
+    expect(scrolled).not.toHaveBeenCalled();
+  });
+
   it('só rola quando o conteúdo do chat muda', async () => {
     const calls = control();
-    const scrolled = fakeScroll();
+    const scrolled = fakeScroll(830);
     setup();
     await ask('oi');
     scrolled.mockClear();
@@ -325,7 +356,7 @@ describe('ChatPage', () => {
 
   it('depois do done, abrir o painel não rola e a resposta não é anunciada de novo', async () => {
     const calls = control();
-    const scrolled = fakeScroll();
+    const scrolled = fakeScroll(830);
     setup();
     await ask('oi');
     await act(async () => calls.a.done('pronto'));
