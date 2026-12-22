@@ -24,7 +24,7 @@ type fakeLLM struct {
 	tools    []int
 }
 
-func (f *fakeLLM) Chat(_ context.Context, session string, msgs []openai.ChatCompletionMessageParamUnion, tools []openai.ChatCompletionToolUnionParam) (*openai.ChatCompletionMessage, models.Usage, error) {
+func (f *fakeLLM) Chat(_ context.Context, session string, msgs []openai.ChatCompletionMessageParamUnion, tools []openai.ChatCompletionToolUnionParam, _ func(string)) (*openai.ChatCompletionMessage, models.Usage, error) {
 	f.sessions = append(f.sessions, session)
 	f.history = append(f.history, append([]openai.ChatCompletionMessageParamUnion(nil), msgs...))
 	f.tools = append(f.tools, len(tools))
