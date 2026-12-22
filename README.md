@@ -231,7 +231,7 @@ Pendências e próximos passos do chat: [docs/melhorias.md](docs/melhorias.md).
 
 ## Eval do chat
 
-Eval é uma prova para o chat. Tem 22 perguntas com resposta certa já conhecida (o gabarito). O comando faz cada pergunta ao agente real e confere a resposta no banco.
+Eval é uma prova para o chat. Tem 22 perguntas com resposta certa já conhecida (o gabarito). O comando faz cada pergunta ao agente real e compara a resposta com o gabarito escrito em `cases.json`. O gabarito foi montado a partir do banco. Se os dados importados mudarem, confira o gabarito de novo.
 
 ### Como rodar
 
@@ -250,7 +250,8 @@ Pré-requisitos:
 
 1. Postgres no ar (o `make eval` usa o banco de dev, `DATABASE_URL`).
 2. `OPENCODE_API_KEY` preenchida em `backend/.env`.
-3. Evento `pgl-major-singapore-2026` importado (veja [Importar dados de CS2](#importar-dados-de-cs2-cito-api)).
+3. `REDIS_ADDR` preenchida em `backend/.env`. O eval não usa o Redis, mas a configuração exige a variável.
+4. Evento `pgl-major-singapore-2026` importado (veja [Importar dados de CS2](#importar-dados-de-cs2-cito-api)).
 
 Se o evento faltar, o comando para antes de gastar cota.
 
@@ -261,18 +262,21 @@ Cada caso sai numa linha. Exemplo (formato real, tempos inventados):
 ```
 OK    final-placar    4.2s
 FALHA navi-campanha   6.1s
-      faltou um de: ["5x3", "5 vitorias", ...]
+      faltou um de: ["5x3" "5 vitorias" ...]
       resposta: "..."
 ```
 
 - **OK**: a resposta passou no gabarito.
 - **FALHA**: o modelo respondeu, mas errou. Ou não deu resposta final (vazia, ou passou do limite de 5 rodadas de ferramentas).
 - **ERRO**: a chamada falhou (rede, cota, timeout de 60 s). O modelo nem respondeu.
-- **FERRAMENTA**: nota separada. Mostra se o modelo usou alguma das ferramentas esperadas. Só conta casos que têm `tools`.
+**FERRAMENTA** não é um status por linha. É uma coluna da tabela final (`ferramenta`, por modelo). Ela conta só os casos com `tools` em que o modelo deu resposta final, e mostra quantos usaram uma das ferramentas esperadas. Por isso o baseline tem 17 e não 18: `mapa-mais-jogado` terminou com resposta vazia, então não entrou na conta.
 
 No fim sai uma tabela com acertos, ferramenta, erros, tempo médio e tokens. Depois, uma tabela por categoria.
 
-Se todos os casos derem ERRO, o comando falha com código de erro.
+Código de saída:
+
+- Falha de configuração ou infra (caso inválido, banco fora, evento faltando, variável vazia, todos os casos com ERRO) sai com código diferente de zero.
+- Resposta errada (FALHA) não. É resultado da medição, e o comando sai com código zero.
 
 ### Como adicionar um caso
 
@@ -288,7 +292,7 @@ Os casos ficam em `backend/internal/eval/cases.json`.
 
    ```json
    {
-     "id": "final-placar",
+     "id": "final-placar-exemplo",
      "category": "partidas",
      "question": "Qual foi o placar da grande final no PGL Major Singapore 2026 (evento principal, sem contar os Stages 1 e 2)?",
      "facts": [["furia"], ["natus vincere", "navi"], ["3x1", "1x3"]],
@@ -322,7 +326,7 @@ Se o JSON tiver erro (campo digitado errado, regex inválida, ferramenta que nã
 
 - Ele compara texto. Não entende a frase.
 - Passa mesmo com negação: "não foi 3x1" passa em `3x1`.
-- Não converte número por extenso. Se a resposta diz "cinco" e o gabarito só tem "5", falha. Por isso o gabarito lista as duas formas.
+- Não converte número por extenso. Se a resposta diz "cinco" e o gabarito só tem "5", falha. Alguns casos listam as duas formas ("5" e "cinco") para não reprovar resposta certa.
 - O resultado varia entre execuções. Uma rodada não prova nada sozinha.
 
 ### Baseline (2026-12-21)
