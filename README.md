@@ -146,6 +146,24 @@ A conversa só é criada quando você envia a primeira pergunta. O título é es
 
 Se o modelo falhar (502/503) ou o servidor recusar a pergunta com 429, nada é gravado e o texto fica disponível para "Tentar de novo". Se a falha for de rede ou timeout, a conversa vazia criada para a pergunta pode ficar na sidebar: o front só apaga a conversa vazia quando o servidor respondeu 429 ou 5xx. Apague-a pelo botão da sidebar.
 
+### Formatação das respostas
+
+As respostas do assistente aparecem em markdown: negrito, listas, tabelas, código e links. Sua pergunta aparece em texto puro.
+
+A resposta vem do modelo, então não é confiável. Por isso:
+
+- HTML cru aparece como texto. Não é executado.
+- Imagens não carregam. Só o texto alternativo aparece.
+- Links perigosos (`javascript:` etc.) não ficam clicáveis.
+
+Atualizando o projeto? Instale as dependências novas do frontend (`react-markdown` e `remark-gfm`):
+
+```bash
+cd frontend && npm install
+```
+
+O `make dev` só instala dependências se `frontend/node_modules` não existir. Se a pasta já existe, ele não instala o que é novo.
+
 ### Tokens por conversa
 
 Cada conversa mostra quanto gastou no modelo. Campos da API: [docs/api-contract.md](docs/api-contract.md), seção Chat.
