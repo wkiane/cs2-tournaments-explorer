@@ -1,6 +1,80 @@
 # Configuração
 
-Guia de referência: variáveis do `backend/.env`, importação de dados, rotas de consulta e telas. Para subir o projeto, veja o [README](../README.md).
+Guia de referência: execução, variáveis do `backend/.env`, importação de dados, rotas de consulta e telas. Para subir o projeto, siga o [README](../README.md#como-rodar).
+
+## Execução
+
+O projeto foi testado no Linux. Os exemplos com `curl` e `jq` dos guias precisam desses dois programas instalados.
+
+O projeto pede Go 1.27.5. Se o seu Go 1.27 for anterior, ele baixa essa versão sozinho na primeira vez.
+
+### Rodar em dois terminais
+
+Alternativa ao `make dev`, depois do `make setup`. No macOS, `make dev` pode falhar, porque usa `ss` e `wait -n`. Rode tudo a partir da raiz do projeto.
+
+Terminal 1, bancos e API:
+
+```bash
+make services
+make -C backend run
+```
+
+Terminal 2, frontend:
+
+```bash
+npm --prefix frontend install
+npm --prefix frontend run dev
+```
+
+Para parar, `Ctrl+C` nos dois terminais.
+
+### Conferir se a API está no ar
+
+```bash
+curl -i http://localhost:3000/api/health
+```
+
+Esperado: `200` com `{"status":"ok","checks":{"database":"ok","redis":"ok"}}`. Se Postgres ou Redis estiverem fora, vem `503` com `"status":"degraded"`.
+
+A API sobe mesmo sem o banco. Se aparecer `"database":"down"`:
+
+1. Veja os containers com `docker compose ps`.
+2. Suba os bancos com `make services`.
+3. Compare a `DATABASE_URL` do `backend/.env` com a do `backend/.env.example`.
+
+### Desligar os bancos
+
+`Ctrl+C` para a API e o frontend, mas os bancos continuam ligados no Docker. Para desligar, na raiz:
+
+```bash
+docker compose down
+```
+
+Os dados ficam guardados. Já `docker compose down -v` apaga os dados do Postgres e do Redis. Depois do `-v`, rode `make setup` para criar as tabelas de novo e refaça a importação.
+
+### Portas
+
+| Porta | Quem usa |
+|---|---|
+| 3000 | API |
+| 5173 | frontend |
+| 5433 | Postgres |
+| 6380 | Redis |
+
+`make dev` checa só 3000 e 5173. Para ver quem usa cada uma:
+
+```bash
+ss -ltnp | grep -E ':(3000|5173|5433|6380) '
+```
+
+### Depois de atualizar o projeto
+
+`make dev` só instala dependências do frontend se `frontend/node_modules` não existir, e não aplica migrations. Depois de um `git pull`, rode na raiz:
+
+```bash
+npm --prefix frontend install
+make -C backend migrate-up
+```
 
 ## Variáveis do backend
 
@@ -42,7 +116,7 @@ Arquivo `frontend/.env`, criado a partir de `frontend/.env.example`. Só é prec
 
 ## Importação de dados (Cito API)
 
-Sem dados importados, as telas ficam vazias.
+Sem dados importados, as telas ficam vazias. Sem a chave, a importação para com `CITO_API_KEY obrigatória`, mas as telas, as rotas e o chat funcionam com os dados que já estão no banco.
 
 Pré-requisito: `CITO_API_KEY` preenchida em `backend/.env`. Chave em https://citoapi.com/signup.
 
@@ -95,7 +169,7 @@ Estas rotas leem só o banco. Nenhuma chama a Cito. Com a API no ar, a base é `
 
 Formato de cada resposta: [contrato da API](api-contract.md), seção CS2.
 
-Outras rotas: `GET /api/health` (veja o [README](../README.md#confira-se-a-api-está-no-ar)) e as rotas do chat, em [docs/chat.md](chat.md#endpoints).
+Outras rotas: `GET /api/health` (veja [Conferir se a API está no ar](#conferir-se-a-api-está-no-ar)) e as rotas do chat, em [docs/chat.md](chat.md#endpoints).
 
 ## Telas
 

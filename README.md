@@ -1,6 +1,65 @@
 # cs2-tournaments-explorer
 
-Explora resultados de torneios de CS2: classificação, partidas e equipes. Tem um chat com IA que responde em português, consultando o Postgres por ferramentas.
+Site para explorar torneios de CS2 (classificação, partidas e equipes), com um chat de IA que responde em português sobre esses dados.
+
+## Como rodar
+
+Instale antes: [Docker](https://docs.docker.com/get-started/get-docker/) com Compose, [Go](https://go.dev/doc/install) 1.27+, [Node.js](https://nodejs.org/en/download) 20.19+ (linha 20) ou 22.12+, `make` e Git. Deixe o Docker aberto.
+
+**1. Baixe o projeto.** Os próximos comandos rodam todos nesta pasta.
+
+```bash
+git clone https://github.com/wkiane/cs2-tournaments-explorer.git
+cd cs2-tournaments-explorer
+```
+
+**2. Prepare tudo.** Este comando cria o `backend/.env`, liga os bancos no Docker, instala o frontend e cria as tabelas. Você não precisa configurar banco nem senha.
+
+```bash
+make setup
+```
+
+**3. Coloque as chaves.** Abra o arquivo `backend/.env` no seu editor, ou com o comando abaixo. As duas chaves são opcionais.
+
+```bash
+nano backend/.env
+```
+
+| Chave | Para que serve | Sem ela |
+|---|---|---|
+| `CITO_API_KEY` | Dados dos torneios. Grátis em https://citoapi.com/signup | As telas ficam vazias |
+| `OPENCODE_API_KEY` | Chat com IA. Crie em https://opencode.ai (o uso pode ser cobrado) | Só o chat não responde |
+
+**4. Carregue os dados.** Pule este passo se você não colocou a `CITO_API_KEY`.
+
+```bash
+make -C backend import-event EVENT=pgl-major-singapore-2026,pgl-major-singapore-2026-stage-1,pgl-major-singapore-2026-stage-2
+```
+
+**5. Inicie o projeto.** Depois abra http://localhost:5173 no navegador.
+
+```bash
+make dev
+```
+
+Para parar, aperte `Ctrl+C` no terminal.
+
+Nos próximos dias, rode só `make dev`.
+
+### Se algo der errado
+
+| O que aparece | O que fazer |
+|---|---|
+| `Cannot connect to the Docker daemon` | Abra o Docker e rode o mesmo comando de novo. |
+| `Porta 3000 já está em uso` (ou 5173) | [Ache o programa que usa a porta](docs/configuracao.md#portas), feche-o e rode `make dev` de novo. |
+| O Docker diz que a porta 5433 ou 6380 está em uso | [Ache o programa que usa a porta](docs/configuracao.md#portas), feche-o e rode o mesmo comando de novo. |
+| `CITO_API_KEY obrigatória` | Preencha a chave em `backend/.env` (passo 3) e repita o passo 4. |
+| `Chat indisponível: chave do LLM não configurada` | Preencha `OPENCODE_API_KEY` em `backend/.env`. Pare com `Ctrl+C` e rode `make dev`. |
+| Telas com erro, ou banco "Fora do ar" em http://localhost:5173/status | Rode `make services`. Se continuar, [confira a API e o banco](docs/configuracao.md#conferir-se-a-api-está-no-ar). |
+| Erro depois de atualizar o projeto | Rode `npm --prefix frontend install` e `make -C backend migrate-up`. |
+| `make dev` falha no macOS | Use [dois terminais](docs/configuracao.md#rodar-em-dois-terminais). |
+
+Veja também: [desligar os bancos ou apagar os dados](docs/configuracao.md#desligar-os-bancos) e [limites da importação](docs/configuracao.md#importação-de-dados-cito-api).
 
 ## O que tem de interessante
 
@@ -12,93 +71,6 @@ Explora resultados de torneios de CS2: classificação, partidas e equipes. Tem 
 - **Testes no backend e no frontend.** O backend segue TDD. Frontend com Vitest.
 
 Stack: Go 1.27 com Fiber v3 e GORM, Postgres, Redis, React, TypeScript, Tailwind e Vite.
-
-## Como rodar na sua máquina
-
-### Pré-requisitos
-
-- Git.
-- Docker com Compose (`docker compose version` deve funcionar).
-- Go 1.27 ou mais novo. O projeto pede 1.27.5, que o Go baixa sozinho na primeira vez.
-- Node.js 20.19+ (linha 20) ou 22.12 ou mais novo, com npm.
-- `make`.
-- `curl` e `jq`, só para os exemplos dos guias.
-
-Testado no Linux. No macOS, `make dev` pode falhar, porque usa `ss` e `wait -n`. Use a alternativa de dois terminais, abaixo.
-
-### Passo a passo
-
-```bash
-git clone https://github.com/wkiane/cs2-tournaments-explorer.git
-cd cs2-tournaments-explorer
-make setup
-make dev
-```
-
-- `make setup` (só na primeira vez): cria `backend/.env`, sobe Postgres e Redis no Docker, instala as dependências do frontend e cria as tabelas.
-- `make dev`: sobe a API e o frontend. `Ctrl+C` para os dois.
-- Abra http://localhost:5173.
-
-Alternativa sem `make dev` (depois do `make setup`). Use dois terminais, e rode os comandos a partir da raiz do projeto.
-
-Terminal 1, banco e API:
-
-```bash
-make services
-make -C backend run
-```
-
-Terminal 2, frontend:
-
-```bash
-npm --prefix frontend install
-npm --prefix frontend run dev
-```
-
-### Confira se a API está no ar
-
-```bash
-curl -i http://localhost:3000/api/health
-```
-
-Esperado: `200` com `{"status":"ok","checks":{"database":"ok","redis":"ok"}}`. Se Postgres ou Redis estiverem fora, vem `503` com `"status":"degraded"`.
-
-### Para parar
-
-- `Ctrl+C` no terminal do `make dev` (ou nos dois terminais da alternativa).
-- Para desligar os bancos: `docker compose down`. Os dados ficam guardados.
-- `docker compose down -v` apaga os dados do Postgres e do Redis.
-
-### Carregar os dados
-
-Sem dados importados, as telas ficam vazias. Preencha `CITO_API_KEY` em `backend/.env` e rode, a partir da raiz:
-
-```bash
-make -C backend import-event EVENT=pgl-major-singapore-2026,pgl-major-singapore-2026-stage-1,pgl-major-singapore-2026-stage-2
-```
-
-A chave da Cito é grátis e sai em https://citoapi.com/signup.
-
-São 2 chamadas por evento (6 no total). Rodar de novo usa o cache e não gasta chamadas. Detalhes em [configuração](docs/configuracao.md#importação-de-dados-cito-api).
-
-### Ligar o chat
-
-Preencha `OPENCODE_API_KEY` em `backend/.env` e reinicie a API (`Ctrl+C` e `make dev` de novo). Sem a chave, o resto funciona e o chat responde `503`.
-
-A chave é do OpenCode, o serviço que fornece o LLM: https://opencode.ai. O uso pode ser cobrado pelo OpenCode.
-
-| Falta | Funciona | Não funciona |
-|---|---|---|
-| `CITO_API_KEY` | telas, rotas e chat, com os dados que já estão no banco | `make import-event` (para com `CITO_API_KEY obrigatória`) |
-| `OPENCODE_API_KEY` | telas e rotas de consulta | enviar perguntas no chat (`503`) |
-| dados importados | API e chat sobem | telas vazias |
-
-### Problemas comuns
-
-- **Porta em uso.** As portas são 3000 (API), 5173 (frontend), 5433 (Postgres) e 6380 (Redis). `make dev` checa só 3000 e 5173. Para ver quem usa uma porta: `ss -ltnp | grep -E ':(3000|5173|5433|6380) '`. Feche esse programa.
-- **Docker desligado.** Se aparecer "Cannot connect to the Docker daemon", abra o Docker e rode `make services` de novo.
-- **Banco fora do ar.** `/api/health` mostra `"database":"down"`. Confira com `docker compose ps` e suba com `make services`. Confira também `DATABASE_URL` no `backend/.env` (compare com o `backend/.env.example`). A API sobe mesmo sem o banco; só `/api/health` responde `503`.
-- **Front ou banco quebrado depois de puxar mudanças.** O `make dev` só instala dependências se `frontend/node_modules` não existir. Rode `npm --prefix frontend install`. Se houver migration nova, rode `make -C backend migrate-up`.
 
 ## Testes
 
@@ -128,7 +100,7 @@ npm --prefix frontend run build
 
 ## Documentação
 
-- [Configuração](docs/configuracao.md): variáveis, importação, rotas de consulta e telas.
+- [Configuração](docs/configuracao.md): rodar em dois terminais, desligar os bancos, variáveis, importação, rotas de consulta e telas.
 - [Chat com IA](docs/chat.md): streaming, tokens, rate limit e problemas comuns.
 - [Eval do chat](docs/eval.md): como medir o chat e o resultado atual.
 - [Contrato da API](docs/api-contract.md): formato das respostas, erros e endpoints.
