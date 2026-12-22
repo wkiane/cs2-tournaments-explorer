@@ -4,9 +4,9 @@
 
 Site para explorar torneios de CS2 (classificação, partidas e equipes), com um chat de IA que responde em português sobre esses dados.
 
-![Chat respondendo a uma pergunta: a pergunta aparece digitada, o agente consulta o banco de dados e a resposta, com uma tabela, chega aos poucos.](docs/imagens/chat.gif)
+![Chat respondendo a uma pergunta sobre quem a FURIA venceu nos playoffs do major: a pergunta aparece digitada, o agente consulta o banco de dados e a resposta, com uma tabela, chega aos poucos.](docs/imagens/chat.gif)
 
-*Demonstração com equipes fictícias e resposta do modelo simulada.*
+*Dados do PGL Major Singapore 2026, com resposta real do modelo `deepseek-v4.1-flash`.*
 
 ## Como rodar
 
@@ -69,19 +69,19 @@ Veja também: [desligar os bancos ou apagar os dados](docs/configuracao.md#desli
 
 ## Telas
 
-Prints do app com dados fictícios: o torneio e as equipes foram inventados.
+Prints do app com os dados do PGL Major Singapore 2026.
 
 **Classificação**
 
-![Tabela de classificação do torneio fictício Copa Aurora Lisboa 2031, com o pódio, as colocações até o 8º lugar e os prêmios.](docs/imagens/classificacao.png)
+![Tabela de classificação do PGL Major Singapore 2026, com a FURIA em 1º lugar, a Natus Vincere em 2º e os prêmios de cada colocação.](docs/imagens/classificacao.png)
 
 **Partidas**
 
-![Lista de partidas do torneio fictício, com a grand final e as semifinais, o placar de cada mapa e quem venceu cada um.](docs/imagens/partidas.png)
+![Lista de partidas do PGL Major Singapore 2026, com a grand final Natus Vincere 1x3 FURIA, o placar de cada mapa e quem venceu cada um.](docs/imagens/partidas.png)
 
 **Equipe**
 
-![Página da equipe fictícia Capivaras Elétricas, com 3 vitórias e nenhuma derrota, a colocação no torneio e as partidas.](docs/imagens/equipe.png)
+![Página da FURIA no PGL Major Singapore 2026, com 6 vitórias e nenhuma derrota, a colocação em 1º lugar e as partidas.](docs/imagens/equipe.png)
 
 ## O que tem de interessante
 
@@ -140,4 +140,4 @@ Os agentes e as skills que ajudaram a construir o projeto ficam em `.claude/`: p
 
 ## Licença
 
-MIT. Veja [LICENSE](LICENSE). Os dados de CS2 vêm da Cito API e não estão no repositório.
+MIT. Veja [LICENSE](LICENSE). Os dados de CS2 vêm da Cito API e não estão no repositório, só aparecem nas imagens. Nomes e logos pertencem às equipes e aos organizadores.
