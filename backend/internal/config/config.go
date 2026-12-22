@@ -10,6 +10,7 @@ import (
 )
 
 const (
+	defaultHost        = "127.0.0.1" // só a própria máquina; a API não tem login
 	defaultPort        = "3000"
 	defaultCORSOrigins = "http://localhost:5173"
 	defaultLLMBaseURL  = "https://opencode.ai/inference/go/openai/v1"
@@ -17,6 +18,7 @@ const (
 )
 
 type Config struct {
+	Host        string
 	Port        string
 	DatabaseURL string
 	RedisAddr   string
@@ -36,6 +38,7 @@ type Config struct {
 // Load monta a Config a partir do ambiente. DATABASE_URL e REDIS_ADDR são obrigatórias.
 func Load() (*Config, error) {
 	cfg := &Config{
+		Host:        getenv("APP_HOST", defaultHost),
 		Port:        getenv("APP_PORT", defaultPort),
 		DatabaseURL: os.Getenv("DATABASE_URL"),
 		RedisAddr:   os.Getenv("REDIS_ADDR"),
