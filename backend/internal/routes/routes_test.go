@@ -169,3 +169,22 @@ func TestRoutes_MensagensSemRedisFalhaFechado(t *testing.T) {
 	assert.Equal(t, http.StatusServiceUnavailable, resp.StatusCode)
 	assert.Contains(t, body, "RATE_LIMIT_UNAVAILABLE")
 }
+
+func TestRoutes_MensagensEmStreamMantemCORS(t *testing.T) {
+	up := controllers.PingerFunc(func(context.Context) error { return nil })
+	app := routes.New(routes.Deps{DB: up, Redis: up, GORM: testutil.DB(t), Chat: &countingRunner{},
+		RateLimit: realLimiter(t, 10), CORSOrigins: []string{frontOrigin}})
+	_, body := do(t, app, httptest.NewRequest(http.MethodPost, "/api/conversations", nil))
+	var c struct{ ID string }
+	require.NoError(t, json.Unmarshal([]byte(body), &c))
+	req := httptest.NewRequest(http.MethodPost, "/api/conversations/"+c.ID+"/messages", strings.NewReader(`{"content":"oi"}`))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Origin", frontOrigin)
+
+	resp, body := do(t, app, req)
+
+	assert.Equal(t, http.StatusOK, resp.StatusCode)
+	assert.Equal(t, "text/event-stream", resp.Header.Get("Content-Type"))
+	assert.Equal(t, frontOrigin, resp.Header.Get("Access-Control-Allow-Origin"))
+	assert.Contains(t, body, "event: done\n")
+}
