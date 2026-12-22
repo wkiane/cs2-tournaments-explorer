@@ -5,6 +5,7 @@ import ConversationSidebar from '../components/ConversationSidebar';
 import type { ConversationList } from '../components/ConversationSidebar';
 import MessageBubble from '../components/MessageBubble';
 import StateMessage from '../components/StateMessage';
+import UsageLine from '../components/UsageLine';
 import { useResource } from '../hooks/useResource';
 import { waitText } from '../utils/waitText';
 import { ApiError } from '../services/api';
@@ -39,8 +40,8 @@ export default function ChatPage() {
   const [list, setList] = useState<ConversationList>({ status: 'loading', items: [] });
   const [reload, setReload] = useState(0);
   const [panelOpen, setPanelOpen] = useState(false);
-  // Mensagens da conversa em memória (após enviar), para não rebuscar ao navegar de /chat para /chat/:id.
-  const [local, setLocal] = useState<{ id: string; messages: ChatMessage[] } | null>(null);
+  // Conversa e mensagens em memória (após enviar), para não rebuscar ao navegar de /chat para /chat/:id.
+  const [local, setLocal] = useState<{ conversation: ConversationSummary; messages: ChatMessage[] } | null>(null);
   // convId = conversa de origem do envio (null = tela nova); só aparece nela.
   const [pending, setPending] = useState<{ convId: string | null; text: string } | null>(null);
   const [failedAll, setFailedAll] = useState<{ convId: string | null; text: string; message: string } | null>(null);
@@ -79,8 +80,10 @@ export default function ChatPage() {
   }, [reload]);
 
   const loaded = useResource(id ?? '', () => (id ? getConversation(id) : Promise.resolve(null)));
-  const mine = local && local.id === id ? local.messages : null;
+  const sent = local && local.conversation.id === id ? local : null;
+  const mine = sent?.messages ?? null;
   const messages = mine ?? loaded.data?.messages ?? [];
+  const conversation = sent?.conversation ?? loaded.data?.conversation;
   const loading = !!id && !mine && loaded.loading;
   const notFound = !mine && loaded.error instanceof ApiError && loaded.error.status === 404;
   const loadError = !mine && !!loaded.error && !notFound;
@@ -99,7 +102,7 @@ export default function ChatPage() {
         created = true;
       }
       const res = await sendMessage(cid, text);
-      setLocal({ id: cid, messages: [...messages, ...res.messages] });
+      setLocal({ conversation: res.conversation, messages: [...messages, ...res.messages] });
       setList((l) => ({ status: 'ok', items: upsert(l.items, res.conversation) }));
       if (created && idRef.current === from) navigate(`/chat/${cid}`, { replace: true });
     } catch (e) {
@@ -167,6 +170,7 @@ export default function ChatPage() {
 
           {!notFound && !loadError && (
             <>
+              {conversation && <UsageLine usage={conversation.usage} />}
               {empty ? (
                 <div className="flex flex-col items-start gap-3 border border-dashed border-line p-8">
                   <p className="text-mist">Faça uma pergunta em português sobre os majors de CS2 ou comece por uma sugestão.</p>

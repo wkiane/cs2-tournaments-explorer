@@ -14,3 +14,14 @@ export const formatShort = (iso: string, now = new Date()) => {
     ? d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
     : d.toLocaleDateString('pt-BR', { day: '2-digit', month: 'short' });
 };
+
+const tokenWord = (n: number) => (n === 1 ? 'token' : 'tokens');
+
+/** "3.357 tokens" */
+export const formatTokens = (n: number) => `${n.toLocaleString('pt-BR')} ${tokenWord(n)}`;
+
+/** "3,4 mil tokens"; a partir de um milhão o português pede "de". */
+export const formatTokensShort = (n: number) => {
+  const short = new Intl.NumberFormat('pt-BR', { notation: 'compact', maximumFractionDigits: 1 }).format(n);
+  return `${short} ${/\s(mi|bi|tri)$/.test(short) ? 'de ' : ''}${tokenWord(n)}`;
+};

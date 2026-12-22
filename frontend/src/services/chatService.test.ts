@@ -3,7 +3,7 @@ import { createConversation, deleteConversation, getConversation, listConversati
 
 afterEach(() => vi.unstubAllGlobals());
 
-const conv = { id: 'a', title: 'Nova conversa', createdAt: '2026-12-21T14:00:00Z', updatedAt: '2026-12-21T14:00:00Z' };
+const conv = { id: 'a', title: 'Nova conversa', createdAt: '2026-12-21T14:00:00Z', updatedAt: '2026-12-21T14:00:00Z', usage: { inputTokens: 0, outputTokens: 0 } };
 const stub = (status: number, body?: unknown) => {
   const fn = vi.fn().mockResolvedValue(new Response(body === undefined ? null : JSON.stringify(body), { status }));
   vi.stubGlobal('fetch', fn);
