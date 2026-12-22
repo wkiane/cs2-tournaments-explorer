@@ -14,13 +14,15 @@ Pendências levantadas nas revisões das features de chat, conversas salvas e ra
 
 4. **Renderizar markdown nas respostas.** Os modelos respondem com negrito, listas e tabelas, e hoje o front mostra texto puro.
 
+5. **Ferramenta de estatística agregada.** Vitórias e derrotas por equipe e evento, aproveitamento por mapa, mapas mais jogados.
+   Motivo: as 4 falhas do baseline do `make eval` (`navi-campanha`, `furia-mapas-vencidos`, `navi-mirage`, `mapa-mais-jogado`) são de contagem. Hoje o agente tem que somar a partir de listas de partidas, e erra.
+   Meta: rodar `make eval` antes e depois. Passar de 18/22 e ver a categoria `estatistica` (hoje 2/5) subir.
+
 ## Antes do deploy
 
 1. **Proxy/TrustProxy.** Seguir a nota do README (TrustProxy, `TrustProxyConfig.Proxies`, `ProxyHeader` sobrescrito pelo proxy e `EnableIPValidation`). Sem isso, todos os visitantes dividem um limite por IP só. O comentário em `backend/internal/middleware/rate_limit.go` (linhas 66 a 70) cita só `TrustProxy` e precisa ser atualizado.
 
 2. **Paginação da sidebar.** Hoje `GET /conversations` devolve no máximo 100 conversas, sem paginação. Por que importa: a sidebar some com o histórico depois de 100 conversas. Mexe no contrato (`docs/api-contract.md`, do líder) e no backend.
-
-3. **Script de avaliação dos modelos versionado.** A comparação `glm-5.3-flash` / `hy4-flash` / `mimo-v2.6-flash` foi manual (6 perguntas). Versionar um script para repetir a conta ao trocar de modelo ou de prompt.
 
 ## Pequenos ajustes
 
@@ -33,4 +35,5 @@ Achados não bloqueantes das revisões.
 - **Backend, timeout:** o timeout de 60 s cobre também a gravação. Se o LLM responder perto de 60 s, a gravação estoura e devolve 500 depois de uma chamada paga.
 - **Backend, `internal/agent/tools.go`:** se `PickTeamID` apontar para um time fora dos dois da partida, `pickedBy` sai `""` em vez de "decider". Dado inconsistente, e não há teste.
 - **Backend, `internal/middleware/rate_limit.go` (perto da linha 108):** quando o retorno do script Redis tem tamanho inesperado, o log sai "rate limit: <nil>". O 503 está certo; só o texto do log está ruim.
+- **Backend, avaliação (`make eval`):** o corretor compara texto, não entende a frase. Passa com negação ("não foi 3x1") e não converte número por extenso. Um LLM como juiz para as respostas de texto livre resolveria isso. Custo: mais uma chamada paga por caso.
 - **Backend, última iteração do agente:** vai sem `tools`. Alguns provedores exigem as definições quando o histórico tem tool calls. Não deu problema com o OpenCode, mas manter as tools com `tool_choice: "none"` seria mais portável. Mexe em `internal/agent/agent.go`.
