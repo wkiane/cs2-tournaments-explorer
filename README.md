@@ -146,7 +146,27 @@ A conversa só é criada quando você envia a primeira pergunta. O título é es
 
 Se o modelo falhar (502/503) ou o servidor recusar a pergunta com 429, nada é gravado e o texto fica disponível para "Tentar de novo". Se a falha for de rede ou timeout, a conversa vazia criada para a pergunta pode ficar na sidebar: o front só apaga a conversa vazia quando o servidor respondeu 429 ou 5xx. Apague-a pelo botão da sidebar.
 
-Migration: as tabelas `conversations` e `chat_messages` vêm da `000002`. Aplique com `make migrate-up` dentro de `backend/`.
+### Tokens por conversa
+
+Cada conversa mostra quanto gastou no modelo. Campos da API: [docs/api-contract.md](docs/api-contract.md), seção Chat.
+
+- Onde aparece: numa linha acima das mensagens, com o total, a entrada e a saída. Exemplo: `3.357 tokens · 3.223 de entrada · 134 de saída`.
+- Na sidebar, aparece só o total, mais curto. Exemplo: `3,4 mil tokens`.
+- Se o total for zero, a linha não aparece.
+- Entrada = tudo que o modelo leu: sua pergunta, o histórico e o resultado das ferramentas.
+- Saída = o que o modelo escreveu.
+- Uma pergunta pode chamar o modelo até 5 vezes. Todas as chamadas contam.
+- Pergunta que terminou em 502 também conta. Mas o número na tela só atualiza na próxima resposta ou ao recarregar a página.
+
+O que não conta:
+
+- Gasto anterior a este recurso. Conversa antiga começa em zero.
+- Chamada cortada por timeout. O provedor não informa os tokens.
+- Pergunta cuja gravação falhou (500).
+
+Atenção: se a primeira pergunta de uma conversa nova falhar com 502, a conversa vazia é apagada. O gasto some junto.
+
+Migration: as tabelas `conversations` e `chat_messages` vêm da `000002`. A `000003` acrescenta as colunas de tokens (`input_tokens` e `output_tokens`). Aplique as duas com `make migrate-up` dentro de `backend/`. Quem já tem o projeto precisa aplicar a migration e reiniciar a API.
 
 ### Como funciona
 
