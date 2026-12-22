@@ -13,10 +13,10 @@ import (
 
 	"github.com/joho/godotenv"
 
-	"github.com/willa/claude_tempplate/backend/internal/cito"
-	"github.com/willa/claude_tempplate/backend/internal/config"
-	"github.com/willa/claude_tempplate/backend/internal/database"
-	"github.com/willa/claude_tempplate/backend/internal/importer"
+	"cs2-tournaments-explorer/internal/cito"
+	"cs2-tournaments-explorer/internal/config"
+	"cs2-tournaments-explorer/internal/database"
+	"cs2-tournaments-explorer/internal/importer"
 )
 
 func main() {

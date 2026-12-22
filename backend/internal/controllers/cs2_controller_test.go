@@ -11,9 +11,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/willa/claude_tempplate/backend/internal/controllers"
-	"github.com/willa/claude_tempplate/backend/internal/models"
-	"github.com/willa/claude_tempplate/backend/internal/testutil"
+	"cs2-tournaments-explorer/internal/controllers"
+	"cs2-tournaments-explorer/internal/models"
+	"cs2-tournaments-explorer/internal/testutil"
 )
 
 // cs2Getter semeia uma transação por teste e devolve a função que faz os GETs nela.

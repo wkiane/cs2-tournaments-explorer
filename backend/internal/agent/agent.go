@@ -9,7 +9,7 @@ import (
 	"github.com/openai/openai-go/v3"
 	"gorm.io/gorm"
 
-	"github.com/willa/claude_tempplate/backend/internal/models"
+	"cs2-tournaments-explorer/internal/models"
 )
 
 const maxIterations = 5

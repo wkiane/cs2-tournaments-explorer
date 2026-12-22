@@ -15,8 +15,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/willa/claude_tempplate/backend/internal/database"
-	"github.com/willa/claude_tempplate/backend/internal/middleware"
+	"cs2-tournaments-explorer/internal/database"
+	"cs2-tournaments-explorer/internal/middleware"
 )
 
 type rlEnv struct {

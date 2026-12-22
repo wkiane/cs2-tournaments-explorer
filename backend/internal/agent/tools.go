@@ -12,7 +12,7 @@ import (
 	"github.com/gofiber/fiber/v3/log"
 	"gorm.io/gorm"
 
-	"github.com/willa/claude_tempplate/backend/internal/models"
+	"cs2-tournaments-explorer/internal/models"
 )
 
 const (

@@ -7,9 +7,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/willa/claude_tempplate/backend/internal/eval"
-	"github.com/willa/claude_tempplate/backend/internal/models"
-	"github.com/willa/claude_tempplate/backend/internal/testutil"
+	"cs2-tournaments-explorer/internal/eval"
+	"cs2-tournaments-explorer/internal/models"
+	"cs2-tournaments-explorer/internal/testutil"
 )
 
 func TestCheckData_ExigeOEventoDoGabarito(t *testing.T) {

@@ -10,7 +10,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/willa/claude_tempplate/backend/internal/cito"
+	"cs2-tournaments-explorer/internal/cito"
 )
 
 func newClient(url string) *cito.Client {

@@ -6,7 +6,7 @@ import (
 
 	"gorm.io/gorm"
 
-	"github.com/willa/claude_tempplate/backend/internal/models"
+	"cs2-tournaments-explorer/internal/models"
 )
 
 // Evento sobre o qual o gabarito foi escrito.

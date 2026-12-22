@@ -1,6 +1,6 @@
-module github.com/willa/claude_tempplate/backend
+module cs2-tournaments-explorer
 
-go 1.27.4
+go 1.27.5
 
 require (
 	github.com/gofiber/fiber/v3 v3.8.0

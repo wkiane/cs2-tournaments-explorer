@@ -15,10 +15,10 @@ import (
 
 	"github.com/joho/godotenv"
 
-	"github.com/willa/claude_tempplate/backend/internal/agent"
-	"github.com/willa/claude_tempplate/backend/internal/config"
-	"github.com/willa/claude_tempplate/backend/internal/database"
-	"github.com/willa/claude_tempplate/backend/internal/eval"
+	"cs2-tournaments-explorer/internal/agent"
+	"cs2-tournaments-explorer/internal/config"
+	"cs2-tournaments-explorer/internal/database"
+	"cs2-tournaments-explorer/internal/eval"
 )
 
 const caseTimeout = 60 * time.Second // o mesmo da API: o que estoura aqui estoura para o usuário

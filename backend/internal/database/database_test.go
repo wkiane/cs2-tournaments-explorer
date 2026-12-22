@@ -11,7 +11,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/willa/claude_tempplate/backend/internal/database"
+	"cs2-tournaments-explorer/internal/database"
 )
 
 func ctx(t *testing.T) context.Context {
