@@ -19,8 +19,9 @@ Fluxo: contrato → implementar → revisar → merge → documentar → revisar
 
 - Backend: Go + Fiber, MVC, TDD (teste antes da feature). Testes obrigatórios em models e controllers.
 - Frontend: React + TypeScript + Tailwind. Um componente por arquivo, chamadas de API só em `services/`, context + reducer só quando props não bastam.
-- Postgres: container `6bb186599caa` (5432). Banco `hltv_rag`, testes em `hltv_rag_test` (nomes fixos, não seguem o nome da pasta).
-- Redis (filas): container `ad6df7a21933` (6379). Chaves e filas com prefixo `hltv_rag`.
+- Postgres e Redis: `docker-compose.yml`, portas 5433 e 6380. O endereço que vale é sempre o do `backend/.env`, que pode apontar para outros containers.
+- Postgres: banco `hltv_rag`, testes em `hltv_rag_test` (nomes fixos, não seguem o nome da pasta).
+- Redis (rate limit): chaves com prefixo `hltv_rag`.
 - Credenciais em `backend/.env` (fora do git). `.worktreeinclude` copia o `.env` para cada worktree.
 
 ## Skills do projeto (`.claude/skills/`)

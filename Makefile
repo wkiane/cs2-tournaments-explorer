@@ -1,9 +1,13 @@
 SHELL := /bin/bash
 
-PG_CONTAINER    := 6bb186599caa
-REDIS_CONTAINER := ad6df7a21933
+.PHONY: setup dev services install test
 
-.PHONY: dev services install test
+## make setup: primeira vez. Cria o backend/.env (sem sobrescrever), sobe os bancos e aplica as migrations.
+setup:
+	@[ -f backend/.env ] || cp backend/.env.example backend/.env
+	@$(MAKE) --no-print-directory services install
+	@cd backend && $(MAKE) --no-print-directory migrate-up
+	@echo "Pronto. Agora rode: make dev"
 
 ## make dev: sobe Postgres/Redis, API (:3000) e frontend (:5173). Ctrl+C para tudo.
 dev: services install
@@ -18,9 +22,9 @@ dev: services install
 	( cd frontend && npm run dev ) & \
 	wait -n
 
-## make services: garante que os containers de Postgres e Redis estão rodando
+## make services: sobe Postgres (:5433) e Redis (:6380) do docker-compose.yml e espera ficarem prontos
 services:
-	@docker start $(PG_CONTAINER) $(REDIS_CONTAINER) >/dev/null
+	@docker compose up -d --wait
 
 ## make install: instala dependências do frontend se faltarem
 install:
