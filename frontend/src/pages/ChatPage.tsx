@@ -45,7 +45,8 @@ export default function ChatPage() {
   const busy = !!turn && !turn.failed;
   const failed = turn?.failed;
   const answer = said && said.key === here ? said : null;
-  const follow = useFollowBottom(here, turn, answer);
+  const column = useRef<HTMLDivElement>(null);
+  const follow = useFollowBottom(column, here, turn, answer);
 
   useEffect(() => {
     let live = true;
@@ -113,7 +114,8 @@ export default function ChatPage() {
           <ConversationSidebar list={list} activeId={id} onOpen={() => setPanelOpen(false)} onDelete={remove} onRetry={retry} />
         </div>
 
-        <div className="flex min-w-0 flex-col gap-6">
+        {/* self-start: sem esticar até a altura da lateral. pb-8 -mb-8: o fim medido inclui o respiro do <main>. */}
+        <div ref={column} className="-mb-8 flex min-w-0 flex-col gap-6 self-start pb-8">
           {loading && <StateMessage kind="loading">Carregando…</StateMessage>}
           {notFound && (
             <div role="alert" className="flex flex-col items-start gap-3 border border-dashed border-line p-8">

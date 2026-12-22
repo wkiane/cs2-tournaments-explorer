@@ -62,5 +62,23 @@ describe('MessageBubble', () => {
     expect(link).toHaveAttribute('href', 'https://www.hltv.org');
     expect(link).toHaveAttribute('target', '_blank');
     expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+    expect(link).toHaveAttribute('title', 'https://www.hltv.org');
+  });
+
+  it('não transforma destino relativo em link', () => {
+    const c = show('[a](www.hltv.org) [b](//x.com) [c](/matches) [d](matches) [e](?q=1) [f](http:x) [g](ircs://x)');
+    expect(c.querySelector('a')).toBeNull();
+    expect(c).toHaveTextContent('a b c d e f g');
+  });
+
+  it('mantém mailto:, esquema em maiúsculas, URL solta e nota de rodapé', () => {
+    show('[m](MAILTO:a@b.com) [h](HTTPS://hltv.org) www.hltv.org nota[^1]\n\n[^1]: fonte');
+    expect(screen.getByRole('link', { name: 'm' })).toHaveAttribute('href', 'MAILTO:a@b.com');
+    expect(screen.getByRole('link', { name: 'h' })).toHaveAttribute('href', 'HTTPS://hltv.org');
+    expect(screen.getByRole('link', { name: 'www.hltv.org' })).toHaveAttribute('href', 'http://www.hltv.org');
+    const note = screen.getByRole('link', { name: '1' });
+    expect(note.getAttribute('href')).toMatch(/^#/);
+    expect(note).not.toHaveAttribute('target');
+    expect(note).not.toHaveAttribute('title');
   });
 });

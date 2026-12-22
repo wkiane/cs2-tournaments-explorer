@@ -4,13 +4,14 @@ import type { ExtraProps } from 'react-markdown';
 type MarkdownLinkProps = ComponentProps<'a'> & ExtraProps;
 
 export default function MarkdownLink({ href, children, id }: MarkdownLinkProps) {
-  // href vazio = URL barrada pelo filtro (javascript:, data:...): não vira link.
-  if (!href) return <span>{children}</span>;
-  const external = !href.startsWith('#');
+  // Só destino absoluto ou âncora: relativo (`www.x`, `/matches`) abriria uma página do próprio app.
+  const external = /^(https?:\/\/|mailto:)/i.test(href ?? '');
+  if (!href || (!external && !href.startsWith('#'))) return <span>{children}</span>;
   return (
     <a
       id={id}
       href={href}
+      title={external ? href : undefined}
       target={external ? '_blank' : undefined}
       rel={external ? 'noopener noreferrer' : undefined}
       className="text-gold underline underline-offset-2 hover:text-white focus-visible:outline-2 focus-visible:outline-gold"
