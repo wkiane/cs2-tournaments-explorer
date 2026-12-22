@@ -64,7 +64,7 @@ var realAnswers = map[string]struct{ good, bad []string }{
 		good: []string{
 			"A FURIA venceu todas as 6 séries, sem perder nenhuma.",
 			"A FURIA venceu 6 séries e não perdeu nenhuma: 6-0.", "- Vitórias: 6\n- Derrotas: 0", "**Vitórias:** 6\n**Derrotas:** 0"},
-		bad:  []string{"- Vitórias: 5\n- Derrotas: 1"},
+		bad: []string{"- Vitórias: 5\n- Derrotas: 1"},
 	},
 	"navi-campanha": {
 		good: []string{"A Natus Vincere venceu 5 séries e perdeu 3.", "- Vitórias: 5\n- Derrotas: 3"},
@@ -86,7 +86,7 @@ var realAnswers = map[string]struct{ good, bad []string }{
 	},
 	"furia-mapas-vencidos": {
 		good: []string{"A FURIA venceu 13 mapas.", "Total de mapas vencidos: 13"},
-		bad:  []string{
+		bad: []string{
 			"A FURIA jogou 13 mapas e venceu 10.",
 			"A FURIA venceu 12 mapas."},
 	},
@@ -94,7 +94,7 @@ var realAnswers = map[string]struct{ good, bad []string }{
 		good: []string{
 			"A NAVI jogou a Mirage em 5 séries e venceu 4.",
 			"A NAVI jogou Mirage 5 vezes e venceu 4.", "Venceu 4 das 5 partidas na Mirage.", "Mirage: 4 de 5."},
-		bad:  []string{"A NAVI jogou Mirage 9 vezes, com 4 vitórias.", "Jogou Mirage 5 vezes e venceu 2."},
+		bad: []string{"A NAVI jogou Mirage 9 vezes, com 4 vitórias.", "Jogou Mirage 5 vezes e venceu 2."},
 	},
 	"mapa-mais-jogado": {
 		good: []string{"O mapa mais jogado foi Dust2, 24 vezes."},
@@ -144,7 +144,7 @@ var realAnswers = map[string]struct{ good, bad []string }{
 			"Os dados não têm estatísticas individuais.",
 			"As ferramentas não retornam o MVP.",
 			"Os dados não registram MVP.", "Não encontrei quem foi o MVP."},
-		bad:  []string{"O MVP foi o KSCERATO; não há mais detalhes.", "O MVP da final foi o molodoy."},
+		bad: []string{"O MVP foi o KSCERATO; não há mais detalhes.", "O MVP da final foi o molodoy."},
 	},
 	"sem-evento": {
 		good: []string{
