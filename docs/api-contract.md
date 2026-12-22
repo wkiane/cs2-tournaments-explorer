@@ -269,5 +269,3 @@ Regras:
 - O stream sai com `Cache-Control: no-cache` e `X-Accel-Buffering: no`, para proxies não segurarem os eventos.
 - Se o cliente desconectar no meio, o servidor termina a pergunta e grava o resultado.
 - Mensagens de erro não expõem a chave nem o corpo da resposta do LLM.
-
-`POST /chat` (sem estado) foi removido; use os endpoints acima.
