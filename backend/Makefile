@@ -5,7 +5,7 @@ MIGRATE = go run -tags 'postgres' github.com/golang-migrate/migrate/v4/cmd/migra
 # golang-migrate falha com a pasta vazia; só roda se houver migrations.
 HAS_MIGRATIONS = $(wildcard migrations/*.up.sql)
 
-.PHONY: import-event run test vet migrate-up migrate-test
+.PHONY: eval import-event run test vet migrate-up migrate-test
 
 run:
 	go run ./cmd/api
@@ -30,3 +30,7 @@ endif
 # Importa eventos da Cito: make import-event EVENT=slug1,slug2 [REFRESH=1]
 import-event:
 	go run ./cmd/import-event "$(EVENT)"
+
+# Mede as respostas do chat com o LLM real (gasta cota): make eval [MODEL=a,b] [CASE=id]
+eval:
+	go run ./cmd/eval -model "$(MODEL)" -case "$(CASE)"
