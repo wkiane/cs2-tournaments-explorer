@@ -494,3 +494,17 @@ func TestConversationController_SendMessage_PanicNoAgenteViraInternalError(t *te
 	assert.NotContains(t, msg, "segredo")
 	assert.Zero(t, countMsgs(db, id))
 }
+
+func TestConversationController_SendMessage_RespostaNoFimDoPrazoEhGravada(t *testing.T) {
+	db := testutil.DB(t)
+	id := newConv(t, db)
+	f := runFunc(func(ctx context.Context, _ agent.Emit) (*agent.Result, error) {
+		<-ctx.Done() // a resposta chega quando o prazo da pergunta acabou
+		return &agent.Result{Reply: "em cima da hora"}, nil
+	})
+	app := appFor(&controllers.ConversationController{DB: db, Agent: f, Timeout: 300 * time.Millisecond})
+
+	doneOf(t, stream(t, app, id, `{"content":"oi"}`))
+
+	assert.EqualValues(t, 2, countMsgs(db, id))
+}

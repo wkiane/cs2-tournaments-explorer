@@ -14,6 +14,7 @@ import (
 
 	"github.com/willa/claude_tempplate/backend/internal/agent"
 	"github.com/willa/claude_tempplate/backend/internal/models"
+	"github.com/willa/claude_tempplate/backend/internal/testutil"
 )
 
 const (
@@ -158,5 +159,65 @@ func TestNewOpenAI_ErroDoProvedorNaoVazaCorpoNemChave(t *testing.T) {
 
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "401")
+	assert.NotContains(t, err.Error(), "segredo")
+}
+
+func TestNewOpenAI_ChunkDepoisDoFinishReasonNaoDerrubaAResposta(t *testing.T) {
+	url := sseServer(t, textChunk("oi"), stopChunk,
+		`{"id":"1","choices":[{"index":0,"delta":{"content":""},"finish_reason":null}],"usage":{"prompt_tokens":10,"completion_tokens":3}}`, done)
+
+	msg, usage, err := chat(url, nil)
+
+	require.NoError(t, err)
+	assert.Equal(t, "oi", msg.Content)
+	assert.Equal(t, models.Usage{InputTokens: 10, OutputTokens: 3}, usage)
+}
+
+func TestNewOpenAI_IDDiferenteEntreChunksEhIgnorado(t *testing.T) {
+	url := sseServer(t, textChunk("oi"), `{"id":"","choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}`, done)
+
+	msg, _, err := chat(url, nil)
+
+	require.NoError(t, err)
+	assert.Equal(t, "oi", msg.Content)
+}
+
+// index começando em 1 faz o acumulador criar uma chamada vazia na posição 0.
+func TestNewOpenAI_DescartaToolCallSemNome(t *testing.T) {
+	url := sseServer(t,
+		`{"id":"1","choices":[{"index":0,"delta":{"tool_calls":[{"index":1,"id":"c1","type":"function","function":{"name":"list_events","arguments":"{}"}}]}}]}`,
+		`{"id":"1","choices":[{"index":0,"delta":{},"finish_reason":"tool_calls"}]}`, done)
+
+	msg, _, err := chat(url, nil)
+
+	require.NoError(t, err)
+	require.Len(t, msg.ToolCalls, 1)
+	assert.Equal(t, "c1", msg.ToolCalls[0].ID)
+}
+
+func TestNewOpenAI_SoToolCallSemNomeEhRespostaVazia(t *testing.T) {
+	url := sseServer(t,
+		`{"id":"1","choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"function":{"arguments":"{}"}}]}}]}`,
+		`{"id":"1","choices":[{"index":0,"delta":{},"finish_reason":"tool_calls"}]}`, done)
+
+	_, err := agent.New(agent.NewOpenAI(url, "k", "m"), testutil.DB(t)).Run(context.Background(), "s", ask, nil)
+
+	assert.ErrorIs(t, err, agent.ErrEmptyReply)
+}
+
+func TestNewOpenAI_ErrorNullNoChunkNaoEhErro(t *testing.T) {
+	url := sseServer(t, `{"id":"1","error":null,"choices":[{"index":0,"delta":{"content":"oi"},"finish_reason":"stop"}]}`, done)
+
+	msg, _, err := chat(url, nil)
+
+	require.NoError(t, err)
+	assert.Equal(t, "oi", msg.Content)
+}
+
+// Mesmo com finish_reason antes, um erro informado pelo provedor não passa como resposta.
+func TestNewOpenAI_ErroNoStreamDepoisDoFimContinuaSendoErro(t *testing.T) {
+	_, _, err := chat(sseServer(t, textChunk("oi"), stopChunk, `{"error":"segredo"}`, done), nil)
+
+	require.Error(t, err)
 	assert.NotContains(t, err.Error(), "segredo")
 }
