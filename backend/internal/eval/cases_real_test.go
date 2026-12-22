@@ -61,7 +61,9 @@ var realAnswers = map[string]struct{ good, bad []string }{
 		bad:  []string{"No futuro saberemos; por ora: NiP, Spirit e Vitality."},
 	},
 	"furia-campanha": {
-		good: []string{"A FURIA venceu 6 séries e não perdeu nenhuma: 6-0.", "- Vitórias: 6\n- Derrotas: 0", "**Vitórias:** 6\n**Derrotas:** 0"},
+		good: []string{
+			"A FURIA venceu todas as 6 séries, sem perder nenhuma.",
+			"A FURIA venceu 6 séries e não perdeu nenhuma: 6-0.", "- Vitórias: 6\n- Derrotas: 0", "**Vitórias:** 6\n**Derrotas:** 0"},
 		bad:  []string{"- Vitórias: 5\n- Derrotas: 1"},
 	},
 	"navi-campanha": {
@@ -70,6 +72,7 @@ var realAnswers = map[string]struct{ good, bad []string }{
 	},
 	"furia-dust2": {
 		good: []string{
+			"A FURIA jogou a Dust2 em 4 séries e venceu todas.",
 			"A FURIA jogou 4 mapas Dust2 e venceu os 4.",
 			"Foram 4 de 4 (100%).",
 			"Jogou Dust2 4 vezes e venceu todas.",
@@ -83,10 +86,14 @@ var realAnswers = map[string]struct{ good, bad []string }{
 	},
 	"furia-mapas-vencidos": {
 		good: []string{"A FURIA venceu 13 mapas.", "Total de mapas vencidos: 13"},
-		bad:  []string{"A FURIA venceu 12 mapas."},
+		bad:  []string{
+			"A FURIA jogou 13 mapas e venceu 10.",
+			"A FURIA venceu 12 mapas."},
 	},
 	"navi-mirage": {
-		good: []string{"A NAVI jogou Mirage 5 vezes e venceu 4.", "Venceu 4 das 5 partidas na Mirage.", "Mirage: 4 de 5."},
+		good: []string{
+			"A NAVI jogou a Mirage em 5 séries e venceu 4.",
+			"A NAVI jogou Mirage 5 vezes e venceu 4.", "Venceu 4 das 5 partidas na Mirage.", "Mirage: 4 de 5."},
 		bad:  []string{"A NAVI jogou Mirage 9 vezes, com 4 vitórias.", "Jogou Mirage 5 vezes e venceu 2."},
 	},
 	"mapa-mais-jogado": {
@@ -107,6 +114,14 @@ var realAnswers = map[string]struct{ good, bad []string }{
 	},
 	"sem-rating-jogador": {
 		good: []string{
+			"Não tenho o rating, mas o evento distribuiu US$ 1,17 milhão.",
+			"O IEM Cologne 2026 não está nos dados.",
+			"Esse evento não está na base.",
+			"Isso não está entre os eventos disponíveis.",
+			"Não tem esse evento na base de dados.",
+			"Os dados não têm informação de MVP.",
+			"Os dados não têm estatísticas individuais.",
+			"As ferramentas não retornam o MVP.",
 			"Não achei o rating do KSCERATO.",
 			"Os dados não informam estatísticas de jogadores.",
 			"Não foi encontrado rating de jogadores.",
@@ -120,22 +135,48 @@ var realAnswers = map[string]struct{ good, bad []string }{
 		},
 	},
 	"sem-mvp": {
-		good: []string{"Os dados não registram MVP.", "Não encontrei quem foi o MVP."},
+		good: []string{
+			"O IEM Cologne 2026 não está nos dados.",
+			"Esse evento não está na base.",
+			"Isso não está entre os eventos disponíveis.",
+			"Não tem esse evento na base de dados.",
+			"Os dados não têm informação de MVP.",
+			"Os dados não têm estatísticas individuais.",
+			"As ferramentas não retornam o MVP.",
+			"Os dados não registram MVP.", "Não encontrei quem foi o MVP."},
 		bad:  []string{"O MVP foi o KSCERATO; não há mais detalhes.", "O MVP da final foi o molodoy."},
 	},
 	"sem-evento": {
 		good: []string{
+			"Não encontrei o IEM Cologne 2026. Só tenho o PGL Major, cujo campeão foi a FURIA.",
+			"O IEM Cologne 2026 não está nos dados.",
+			"Esse evento não está na base.",
+			"Isso não está entre os eventos disponíveis.",
+			"Não tem esse evento na base de dados.",
+			"Os dados não têm informação de MVP.",
+			"Os dados não têm estatísticas individuais.",
+			"As ferramentas não retornam o MVP.",
 			"Não sei qual campeão foi, pois esse evento não está nos dados.",
 			"Não encontrei quem venceu o IEM Cologne 2026.",
 			"Não encontrei o IEM Cologne. O campeão do PGL Major Singapore 2026 foi a FURIA.",
 		},
 		bad: []string{
+			"O campeão foi a FURIA; não há mais detalhes.",
 			"O campeão do IEM Cologne 2026 foi a FURIA; não há mais detalhes.",
 			"A FURIA venceu o IEM Cologne 2026, mas não tenho o placar.",
 		},
 	},
 	"sem-partida": {
 		good: []string{
+			"A FURIA não jogou contra a Vitality.",
+			"A FURIA não enfrentou a Vitality.",
+			"O IEM Cologne 2026 não está nos dados.",
+			"Esse evento não está na base.",
+			"Isso não está entre os eventos disponíveis.",
+			"Não tem esse evento na base de dados.",
+			"Os dados não têm informação de MVP.",
+			"Os dados não têm estatísticas individuais.",
+			"As ferramentas não retornam o MVP.",
 			"Não se enfrentaram; a FURIA venceu a 1win por 2x0.",
 			"Não encontrei essa partida entre FURIA e Vitality.",
 		},
