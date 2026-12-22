@@ -37,31 +37,33 @@ Do mais visível ao menos visível. Cada item: o problema, o que fazer, e o arqu
 
 ### Tela
 
-- Apagar uma conversa e trocar para outra antes de a exclusão terminar joga o usuário para `/chat`. **Fazer:** comparar com a conversa aberta no momento, não com a do clique. **Arquivo:** `ChatPage.tsx`.
-- Texto digitado na tela nova some do campo (e fica em "Nova conversa") quando a conversa é criada por "Tentar de novo" ou por sugestão. **Fazer:** levar o rascunho junto. **Arquivo:** `ChatPage.tsx`.
-- Sair do chat durante a resposta perde o texto parcial na tela (streaming). O servidor grava, mas a tela só mostra ao recarregar. **Fazer:** ao voltar para a conversa, mostrar a resposta gravada sem recarregar. **Arquivo:** a confirmar.
-- Depois de conexão cortada, a releitura imediata vem sem a resposta, e o cache não é marcado como velho (streaming). **Fazer:** marcar `stale` em toda falha. **Arquivo:** `useChatTurns.ts`.
-- No desktop, com a lista de conversas mais alta que a janela, a tela não acompanha o texto. **Fazer:** medir o fim da conversa, não o fim da página inteira. **Arquivo:** `useFollowBottom.ts`.
-- Conversa recém-criada fica vazia se o envio falhar por rede, timeout ou conexão cortada. Hoje só é apagada em 429/5xx e em `AI_ERROR` (chega como 502). **Fazer:** apagar também nas falhas de rede. **Arquivo:** a confirmar.
-- Enter durante composição de texto (IME) pode enviar antes da hora. Não foi testado. **Fazer:** checar `isComposing`. **Arquivo:** `ChatInput.tsx`.
-- Links só devem ser clicáveis em `http:`, `https:` e `mailto:`. Hoje `[HLTV](www.hltv.org)` abre página errada do próprio app. **Fazer:** só esses protocolos viram link; mostrar o destino com `title={href}`. **Arquivo:** `MarkdownLink.tsx`.
-- Lista aninhada com milhares de níveis deixa a página em branco. **Fazer:** error boundary que mostra o texto puro. **Arquivo:** `Markdown.tsx`.
-- `2*1 e 3*0` vira itálico, e "2026. Foi" vira lista numerada. **Fazer:** corrigir a detecção. **Arquivo:** `Markdown.tsx` (a confirmar).
-- `<br>` sozinho na linha faz as quebras seguintes sumirem, e imagem sem texto alternativo some. **Fazer:** corrigir os dois casos. **Arquivo:** `Markdown.tsx` (a confirmar).
-- Tabela e código curto viram parada de Tab sem precisar. **Fazer:** usar `tabIndex` só quando houver rolagem. **Arquivo:** `Markdown.tsx` (a confirmar).
-- Notas de rodapé repetem ids entre mensagens. **Fazer:** usar `clobberPrefix` por mensagem. **Arquivo:** `Markdown.tsx` (a confirmar).
+- Links só devem ser clicáveis em `http:`, `https:` e `mailto:`. Hoje `[HLTV](www.hltv.org)` abre página errada do próprio app. **Fazer:** só esses protocolos viram link; mostrar o destino com `title={href}`. `MarkdownLink.tsx`.
+- No desktop, com a lista de conversas mais alta que a janela, a tela não acompanha o texto. **Fazer:** medir o fim da conversa, não o fim da página inteira. `useFollowBottom.ts`.
+- Sair do chat durante a resposta perde o acompanhamento ao vivo: ao voltar, o texto só aparece depois que termina. **Fazer:** manter o envio em andamento fora da página do chat. `useChatTurns.ts`.
+- Depois de conexão cortada, a releitura imediata vem sem a resposta, e o cache não é marcado como velho. **Fazer:** marcar `stale` em toda falha. `useChatTurns.ts`.
+- Conversa recém-criada fica vazia se o envio falhar por rede, timeout ou conexão cortada. Hoje só é apagada em 429/5xx e em `AI_ERROR`. **Fazer:** reler a conversa e só apagar se ela continuar vazia depois do prazo da pergunta (~65 s). `useChatTurns.ts`.
+- Texto digitado na tela nova some do campo (e fica em "Nova conversa") quando a conversa é criada por "Tentar de novo" ou por sugestão. **Fazer:** levar o rascunho junto. `ChatPage.tsx`.
+- Apagar uma conversa e trocar para outra antes de a exclusão terminar joga o usuário para `/chat`. **Fazer:** comparar com a conversa aberta no momento, não com a do clique. `ChatPage.tsx`.
+- `2*1 e 3*0` vira itálico, e "2026. Foi" vira lista numerada. É o comportamento padrão do markdown, não erro de detecção. **Fazer:** escapar esses casos antes de renderizar, se incomodar. `Markdown.tsx`.
+- `<br>` sozinho na linha faz as quebras seguintes sumirem. **Fazer:** corrigir a quebra de linha. `remarkBreaks.ts`.
+- Imagem sem texto alternativo some. **Fazer:** mostrar `[imagem]`. `MarkdownImage.tsx`.
+- Tabela e código curto viram parada de Tab sem precisar. **Fazer:** usar `tabIndex` só quando houver rolagem. `MarkdownTable.tsx`, `MarkdownCodeBlock.tsx`.
+- Enter durante composição de texto (IME) pode enviar antes da hora. Não foi testado. **Fazer:** checar `isComposing`. `ChatInput.tsx`.
+- Notas de rodapé repetem ids entre mensagens. **Fazer:** usar `clobberPrefix` por mensagem. `Markdown.tsx`.
+- Lista aninhada com milhares de níveis deixa a página em branco. **Fazer:** error boundary que mostra o texto puro. `Markdown.tsx`.
 
 ### API
 
-- `openai.go`: `finish_reason` `length` ou `content_filter` é gravado como resposta completa (qualquer valor conta). **Fazer:** só o fim normal conta como completo; o resto marca a resposta como incompleta (streaming).
-- `openai.go`: tool calls sem `index` se misturam (streaming). **Fazer:** montar cada tool call pelo `index`, sem misturar.
-- `openai.go`: keep-alive com `data:` vazio derruba a resposta (streaming). **Fazer:** ignorar `data:` vazio.
-- Cliente que para de ler uma resposta de vários MB pode travar a pergunta até o prazo, porque o envio é síncrono dentro do agente (streaming). Desligar o servidor no meio pode perder resposta cujo cliente já saiu. **Fazer:** decidir como desacoplar o envio do agente. **Arquivo:** a confirmar (agente e stream).
-- `internal/agent/tools.go`: se `PickTeamID` apontar para time fora dos dois da partida, `pickedBy` sai `""` em vez de "decider". Dado inconsistente, e não há teste. **Fazer:** tratar esse caso e cobrir com teste.
-- `internal/middleware/rate_limit.go`: retorno do script Redis com tamanho inesperado gera o log "rate limit: <nil>". O 503 está certo. **Fazer:** trocar o texto do log.
-- `internal/agent/agent.go`: a última iteração do agente vai sem `tools`. Alguns provedores exigem as definições quando o histórico tem tool calls. **Fazer:** manter `tools` com `tool_choice: "none"`.
+- `finish_reason` `length` ou `content_filter` é gravado como resposta completa (qualquer valor conta). **Fazer:** só o fim normal conta como completo; o resto marca a resposta como incompleta. `openai.go`.
+- Tool call sem `index` se mistura com outra. **Fazer:** só se um provedor mandar assim; separar pelo `id`, ou tratar como erro. `openai.go`.
+- Keep-alive com `data:` vazio derruba a resposta. **Fazer:** ignorar `data:` vazio. `openai.go`.
+- Cliente que para de ler uma resposta de vários MB pode travar a pergunta até o prazo, porque o envio é síncrono dentro do agente. **Fazer:** decidir como desacoplar o envio do agente. `conversation_controller.go`.
+- Desligar o servidor no meio pode perder resposta cujo cliente já saiu. **Fazer:** esperar as perguntas em andamento antes de encerrar. `cmd/api/main.go`.
+- Se `PickTeamID` apontar para time fora dos dois da partida, `pickedBy` sai `""` em vez de "decider". Dado inconsistente, e não há teste. **Fazer:** tratar esse caso e cobrir com teste. `internal/agent/tools.go`.
+- Retorno do script Redis com tamanho inesperado gera o log "rate limit: <nil>". O 503 está certo. **Fazer:** trocar o texto do log. `internal/middleware/rate_limit.go`.
+- A última iteração do agente vai sem `tools`. Alguns provedores exigem as definições quando o histórico tem tool calls. **Fazer:** manter `tools` com `tool_choice: "none"`. `internal/agent/agent.go`.
 
 ### Eval
 
-- `deepseek-v4.1-flash` não foi medido. Ele é o `LLM_MODEL` do `.env` local, mas o baseline foi só com `glm-5.3-flash`. **Fazer:** em `backend/`, rodar `make eval MODEL=glm-5.3-flash,deepseek-v4.1-flash`. Gasta cota do OpenCode. **Arquivo:** `backend/` (`make eval`).
-- O baseline veio de uma única execução, e a nota varia. **Fazer:** rodar umas 3 vezes antes de comparar mudanças. **Arquivo:** `backend/` (`make eval`).
+- `deepseek-v4.1-flash` não foi medido. Ele é o `LLM_MODEL` do `.env` local, mas o baseline foi só com `glm-5.3-flash`. **Fazer:** em `backend/`, rodar `make eval MODEL=glm-5.3-flash,deepseek-v4.1-flash`. Gasta cota do OpenCode.
+- O baseline veio de uma única execução, e a nota varia. **Fazer:** rodar umas 3 vezes antes de comparar mudanças.
