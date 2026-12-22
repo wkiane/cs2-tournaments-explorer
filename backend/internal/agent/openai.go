@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 
 	"github.com/openai/openai-go/v3"
 	"github.com/openai/openai-go/v3/option"
@@ -31,24 +32,36 @@ func (c *openAIClient) Chat(ctx context.Context, sessionID string, msgs []openai
 		StreamOptions: openai.ChatCompletionStreamOptionsParam{IncludeUsage: openai.Bool(true)},
 	}, option.WithHeader("x-opencode-session", sessionID))
 	defer stream.Close()
+	stream.WithEventsMode() // sem isso o SDK trata "error":null como erro; checamos abaixo
 
 	var acc openai.ChatCompletionAccumulator
 	var usage models.Usage
+	finished := false // guardado aqui: um chunk posterior zera o FinishReason do acumulador
 	for stream.Next() {
 		chunk := stream.Current()
 		// O último valor vale: somar contaria em dobro quem manda o total parcial a cada chunk.
 		if u := chunk.Usage; u.PromptTokens > 0 || u.CompletionTokens > 0 {
 			usage = models.Usage{InputTokens: u.PromptTokens, OutputTokens: u.CompletionTokens}
 		}
+		if e := chunk.JSON.ExtraFields["error"].Raw(); e != "" && e != "null" {
+			return nil, usage, errors.New("llm: erro no stream")
+		}
 		// Chunk só de uso fica fora do acumulador, que rejeita id diferente.
 		if len(chunk.Choices) == 0 {
 			continue
 		}
+		chunk.ID = "" // não usamos, e o acumulador rejeita chunk com id diferente
 		if !acc.AddChunk(chunk) {
 			return nil, usage, errors.New("llm: stream inválido")
 		}
-		if text := chunk.Choices[0].Delta.Content; text != "" && chunk.Choices[0].Index == 0 && onText != nil {
-			onText(text)
+		for _, ch := range chunk.Choices {
+			if ch.Index != 0 {
+				continue
+			}
+			finished = finished || ch.FinishReason != ""
+			if ch.Delta.Content != "" && onText != nil {
+				onText(ch.Delta.Content)
+			}
 		}
 	}
 	if err := stream.Err(); err != nil {
@@ -60,10 +73,12 @@ func (c *openAIClient) Chat(ctx context.Context, sessionID string, msgs []openai
 		return nil, usage, errors.New("llm: falha na chamada")
 	}
 	// Sem finish_reason o stream foi cortado: o texto está pela metade.
-	if len(acc.Choices) == 0 || acc.Choices[0].FinishReason == "" {
+	if !finished {
 		return nil, usage, errors.New("llm: resposta incompleta")
 	}
 	msg := &acc.Choices[0].Message
+	// Sem nome é sobra do acumulador (index que não começa em 0).
+	msg.ToolCalls = slices.DeleteFunc(msg.ToolCalls, func(tc openai.ChatCompletionMessageToolCallUnion) bool { return tc.Function.Name == "" })
 	for i := range msg.ToolCalls {
 		if msg.ToolCalls[i].Type == "" {
 			msg.ToolCalls[i].Type = "function" // ToParam descarta tool call sem tipo

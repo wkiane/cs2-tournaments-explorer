@@ -25,7 +25,7 @@ type Deps struct {
 func New(d Deps) *fiber.App {
 	app := fiber.New(fiber.Config{
 		ErrorHandler: middleware.ErrorHandler,
-		// Cobre o stream do chat (60s): cliente que para de ler não segura a goroutine para sempre.
+		// Cobre o stream do chat (60s de pergunta + 5s de gravação): cliente que para de ler não segura a goroutine para sempre.
 		WriteTimeout: 70 * time.Second,
 	})
 	app.Use(recover.New())

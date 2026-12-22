@@ -22,7 +22,7 @@ import (
 
 const (
 	chatTimeout    = 60 * time.Second
-	usageTimeout   = 5 * time.Second
+	saveTimeout    = 5 * time.Second
 	historySize    = 20
 	maxContentRune = 2000
 )
@@ -189,15 +189,16 @@ func (h *ConversationController) answer(ctx context.Context, id string, history 
 	}()
 
 	res, err := h.Agent.Run(ctx, id, history, emit)
+	// A gravação tem prazo próprio: o da pergunta pode estar no fim ou já ter estourado.
+	sctx, cancel := context.WithTimeout(context.Background(), saveTimeout)
+	defer cancel()
+	db := h.DB.WithContext(sctx)
 	if err != nil {
 		if !errors.Is(err, agent.ErrTooManyIterations) {
 			log.Errorf("chat: %v", err)
 		}
 		if res != nil {
-			// contexto próprio: o da pergunta pode já ter estourado
-			uctx, ucancel := context.WithTimeout(context.Background(), usageTimeout)
-			defer ucancel()
-			if err := models.AddUsage(h.DB.WithContext(uctx), id, res.Usage); err != nil {
+			if err := models.AddUsage(db, id, res.Usage); err != nil {
 				log.Errorf("chat: gravar uso de tokens: %v", err)
 			}
 		}
@@ -211,7 +212,7 @@ func (h *ConversationController) answer(ctx context.Context, id string, history 
 		toolCalls = []byte("[]")
 	}
 
-	cv, msgs, err := models.AddExchange(h.DB.WithContext(ctx), id, history[len(history)-1].Content, res.Reply, string(toolCalls), res.Usage)
+	cv, msgs, err := models.AddExchange(db, id, history[len(history)-1].Content, res.Reply, string(toolCalls), res.Usage)
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return errorEvent("CONVERSATION_NOT_FOUND", "conversa não encontrada")
 	}
