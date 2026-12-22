@@ -1,6 +1,12 @@
 # cs2-tournaments-explorer
 
+[![CI](https://github.com/wkiane/cs2-tournaments-explorer/actions/workflows/ci.yml/badge.svg)](https://github.com/wkiane/cs2-tournaments-explorer/actions/workflows/ci.yml)
+
 Site para explorar torneios de CS2 (classificação, partidas e equipes), com um chat de IA que responde em português sobre esses dados.
+
+![Chat respondendo a uma pergunta: a pergunta aparece digitada, o agente consulta o banco de dados e a resposta, com uma tabela, chega aos poucos.](docs/imagens/chat.gif)
+
+*Demonstração com equipes fictícias e resposta do modelo simulada.*
 
 ## Como rodar
 
@@ -61,6 +67,22 @@ Nos próximos dias, rode só `make dev`.
 
 Veja também: [desligar os bancos ou apagar os dados](docs/configuracao.md#desligar-os-bancos) e [limites da importação](docs/configuracao.md#importação-de-dados-cito-api).
 
+## Telas
+
+Prints do app com dados fictícios: o torneio e as equipes foram inventados.
+
+**Classificação**
+
+![Tabela de classificação do torneio fictício Copa Aurora Lisboa 2031, com o pódio, as colocações até o 8º lugar e os prêmios.](docs/imagens/classificacao.png)
+
+**Partidas**
+
+![Lista de partidas do torneio fictício, com a grand final e as semifinais, o placar de cada mapa e quem venceu cada um.](docs/imagens/partidas.png)
+
+**Equipe**
+
+![Página da equipe fictícia Capivaras Elétricas, com 3 vitórias e nenhuma derrota, a colocação no torneio e as partidas.](docs/imagens/equipe.png)
+
 ## O que tem de interessante
 
 - **Agente com tool calling.** O modelo consulta 4 ferramentas só de leitura no Postgres, em até 5 rodadas.
@@ -75,6 +97,8 @@ Stack: Go 1.27 com Fiber v3 e GORM, Postgres, Redis, React, TypeScript, Tailwind
 ## Testes
 
 Na raiz, backend e frontend juntos. Precisa do Docker instalado e ligado. Na primeira vez, precisa de internet, porque o Go baixa o migrate e as dependências.
+
+O GitHub Actions roda testes, lint, typecheck e build a cada push na `main` e em cada pull request (`.github/workflows/ci.yml`).
 
 ```bash
 make test

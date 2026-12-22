@@ -42,8 +42,6 @@ Do mais visível ao menos visível. Cada item: o problema, o que fazer, e o arqu
 
 ### Tela
 
-- Links só devem ser clicáveis em `http:`, `https:` e `mailto:`. Hoje `[HLTV](www.hltv.org)` abre página errada do próprio app. **Fazer:** só esses protocolos viram link; mostrar o destino com `title={href}`. `MarkdownLink.tsx`.
-- No desktop, com a lista de conversas mais alta que a janela, a tela não acompanha o texto. **Fazer:** medir o fim da conversa, não o fim da página inteira. `useFollowBottom.ts`.
 - Sair do chat durante a resposta perde o acompanhamento ao vivo: ao voltar, o texto só aparece depois que termina. **Fazer:** manter o envio em andamento fora da página do chat. `useChatTurns.ts`.
 - Depois de conexão cortada, a releitura imediata vem sem a resposta, e o cache não é marcado como velho. **Fazer:** marcar `stale` em toda falha. `useChatTurns.ts`.
 - Conversa recém-criada fica vazia se o envio falhar por rede, timeout ou conexão cortada. Hoje só é apagada em 429/5xx e em `AI_ERROR`. **Fazer:** reler a conversa e só apagar se ela continuar vazia depois do prazo da pergunta (~65 s). `useChatTurns.ts`.
@@ -56,6 +54,7 @@ Do mais visível ao menos visível. Cada item: o problema, o que fazer, e o arqu
 - Enter durante composição de texto (IME) pode enviar antes da hora. Não foi testado. **Fazer:** checar `isComposing`. `ChatInput.tsx`.
 - Notas de rodapé repetem ids entre mensagens. **Fazer:** usar `clobberPrefix` por mensagem. `Markdown.tsx`.
 - Lista aninhada com milhares de níveis deixa a página em branco. **Fazer:** error boundary que mostra o texto puro. `Markdown.tsx`.
+- No desktop, com a lista lateral mais alta que a conversa, se o texto encolhe durante a resposta (o rascunho é apagado quando chega uma ferramenta), a tela não sobe e pode mostrar espaço vazio; e quem desce pela lista pode ter a tela movida quando a resposta cresce. É raro. **Fazer:** rolar também para cima quando a coluna encolher, e soltar quando a coluna estiver acima da janela. `useFollowBottom.ts`.
 
 ### API
 
@@ -74,8 +73,6 @@ Do mais visível ao menos visível. Cada item: o problema, o que fazer, e o arqu
 
 ### Projeto
 
-- Sem testes automáticos no GitHub. **Fazer:** workflow com testes, lint e typecheck dos dois lados. Pasta `.github/workflows/`, que ainda não existe.
-- `backend/internal/jobs/` está vazia, e a skill `novo-job` fala de filas que não existem no código. **Fazer:** remover, ou criar quando houver fila. `jobs/`, `.claude/skills/novo-job/`.
 - O teste das migrations (`makefile_test.go`) depende de internet. **Fazer:** rodar o `migrate` já baixado, ou separar o teste. `database/makefile_test.go`.
 - `make dev` usa `ss` e `wait -n`, que não existem no macOS padrão. **Fazer:** trocar por algo portátil. `Makefile`.
 

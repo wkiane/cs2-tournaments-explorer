@@ -53,6 +53,8 @@ A resposta vem do modelo, então não é confiável. Por isso:
 
 - HTML cru aparece como texto. Não é executado.
 - Imagens não carregam. Só o texto alternativo aparece.
+- Links para `https://`, `http://` ou `mailto:` são clicáveis. Eles abrem em outra aba e mostram o destino ao passar o mouse. Um endereço solto como `www.hltv.org` também vira link.
+- Link em markdown com destino relativo, como `[HLTV](www.hltv.org)` ou `[partidas](/matches)`, aparece só como texto.
 - Links perigosos (`javascript:` etc.) não ficam clicáveis.
 
 ## Tokens por conversa
