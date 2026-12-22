@@ -18,6 +18,7 @@ import (
 
 const (
 	chatTimeout    = 60 * time.Second
+	usageTimeout   = 5 * time.Second
 	historySize    = 20
 	maxContentRune = 2000
 )
@@ -33,10 +34,11 @@ type ConversationController struct {
 }
 
 type conversationJSON struct {
-	ID        string    `json:"id"`
-	Title     string    `json:"title"`
-	CreatedAt time.Time `json:"createdAt"`
-	UpdatedAt time.Time `json:"updatedAt"`
+	ID        string       `json:"id"`
+	Title     string       `json:"title"`
+	CreatedAt time.Time    `json:"createdAt"`
+	UpdatedAt time.Time    `json:"updatedAt"`
+	Usage     models.Usage `json:"usage"`
 }
 
 type chatMessageJSON struct {
@@ -48,7 +50,7 @@ type chatMessageJSON struct {
 }
 
 func toConversation(c models.Conversation) conversationJSON {
-	return conversationJSON{c.ID, c.Title, c.CreatedAt.UTC(), c.UpdatedAt.UTC()}
+	return conversationJSON{c.ID, c.Title, c.CreatedAt.UTC(), c.UpdatedAt.UTC(), c.Usage}
 }
 
 func toChatMessages(ms []models.ChatMessage) []chatMessageJSON {
@@ -139,6 +141,14 @@ func (h *ConversationController) SendMessage(c fiber.Ctx) error {
 		if !errors.Is(err, agent.ErrTooManyIterations) {
 			log.Errorf("chat: %v", err)
 		}
+		if res != nil {
+			// contexto próprio: o da pergunta pode já ter estourado
+			uctx, ucancel := context.WithTimeout(context.WithoutCancel(ctx), usageTimeout)
+			defer ucancel()
+			if err := models.AddUsage(h.DB.WithContext(uctx), cv.ID, res.Usage); err != nil {
+				log.Errorf("chat: gravar uso de tokens: %v", err)
+			}
+		}
 		return apiError(c, fiber.StatusBadGateway, "AI_ERROR", "o assistente não conseguiu responder")
 	}
 	toolCalls, err := json.Marshal(res.ToolCalls)
@@ -149,7 +159,7 @@ func (h *ConversationController) SendMessage(c fiber.Ctx) error {
 		toolCalls = []byte("[]")
 	}
 
-	cv, msgs, err := models.AddExchange(db, cv.ID, content, res.Reply, string(toolCalls), models.Usage{})
+	cv, msgs, err := models.AddExchange(db, cv.ID, content, res.Reply, string(toolCalls), res.Usage)
 	if done, err := conversationNotFound(c, err); done {
 		return err
 	}
