@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/willa/claude_tempplate/backend/internal/agent"
+	"github.com/willa/claude_tempplate/backend/internal/models"
 	"github.com/willa/claude_tempplate/backend/internal/testutil"
 )
 
@@ -23,20 +24,23 @@ type fakeLLM struct {
 	tools    []int
 }
 
-func (f *fakeLLM) Chat(_ context.Context, session string, msgs []openai.ChatCompletionMessageParamUnion, tools []openai.ChatCompletionToolUnionParam) (*openai.ChatCompletionMessage, error) {
+func (f *fakeLLM) Chat(_ context.Context, session string, msgs []openai.ChatCompletionMessageParamUnion, tools []openai.ChatCompletionToolUnionParam) (*openai.ChatCompletionMessage, models.Usage, error) {
 	f.sessions = append(f.sessions, session)
 	f.history = append(f.history, append([]openai.ChatCompletionMessageParamUnion(nil), msgs...))
 	f.tools = append(f.tools, len(tools))
 	if f.err != nil {
-		return nil, f.err
+		return nil, callUsage, f.err
 	}
 	i := min(len(f.history)-1, len(f.replies)-1)
 	var m openai.ChatCompletionMessage
 	if err := json.Unmarshal([]byte(f.replies[i]), &m); err != nil {
-		return nil, err
+		return nil, callUsage, err
 	}
-	return &m, nil
+	return &m, callUsage, nil
 }
+
+// callUsage é o que cada chamada ao fakeLLM "gasta".
+var callUsage = models.Usage{InputTokens: 100, OutputTokens: 10}
 
 func toolCall(id, name, args string) string {
 	a, _ := json.Marshal(args)
@@ -148,4 +152,46 @@ func TestAgentRun_ErroDoLLMPropaga(t *testing.T) {
 	_, err := agent.New(llm, testutil.DB(t)).Run(context.Background(), "s", ask)
 
 	assert.ErrorContains(t, err, "boom")
+}
+
+func TestAgentRun_SomaTokensDeTodasAsIteracoes(t *testing.T) {
+	llm := &fakeLLM{replies: []string{toolCall("c1", "list_events", `{}`), final}}
+
+	res, err := agent.New(llm, testutil.DB(t)).Run(context.Background(), "s", ask)
+
+	require.NoError(t, err)
+	assert.Equal(t, models.Usage{InputTokens: 200, OutputTokens: 20}, res.Usage)
+}
+
+func TestAgentRun_DevolveUsoParcialNoErro(t *testing.T) {
+	call := toolCall("c1", "list_events", `{}`)
+	tests := map[string]struct {
+		llm   *fakeLLM
+		calls int64
+	}{
+		"erro do LLM":    {&fakeLLM{err: errors.New("boom")}, 1},
+		"resposta vazia": {&fakeLLM{replies: []string{call, `{"role":"assistant","content":""}`}}, 2},
+		"limite":         {&fakeLLM{replies: []string{call}}, 5},
+	}
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			res, err := agent.New(tt.llm, testutil.DB(t)).Run(context.Background(), "s", ask)
+
+			require.Error(t, err)
+			require.NotNil(t, res)
+			assert.Equal(t, models.Usage{InputTokens: 100 * tt.calls, OutputTokens: 10 * tt.calls}, res.Usage)
+		})
+	}
+}
+
+func TestAgentRun_DuasExecucoesNaoMisturamTokens(t *testing.T) {
+	a := agent.New(&fakeLLM{replies: []string{final}}, testutil.DB(t))
+
+	first, err := a.Run(context.Background(), "a", ask)
+	require.NoError(t, err)
+	second, err := a.Run(context.Background(), "b", ask)
+	require.NoError(t, err)
+
+	assert.Equal(t, callUsage, first.Usage)
+	assert.Equal(t, callUsage, second.Usage)
 }
