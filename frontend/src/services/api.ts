@@ -17,7 +17,7 @@ export class ApiError extends Error {
 type ErrorBody = { error?: { code?: string; message?: string } };
 
 /** Cliente base. Lança ApiError para respostas não-ok; erros de rede propagam como TypeError. */
-export async function request<T>(path: string, init?: RequestInit): Promise<T> {
+export async function fetchOk(path: string, init?: RequestInit): Promise<Response> {
   const res = await fetch(`${BASE_URL}${path}`, {
     ...init,
     headers: { 'Content-Type': 'application/json', ...init?.headers },
@@ -27,5 +27,10 @@ export async function request<T>(path: string, init?: RequestInit): Promise<T> {
     const ra = Number(res.headers.get('Retry-After'));
     throw new ApiError(res.status, body?.error?.code ?? 'UNKNOWN', body?.error?.message ?? res.statusText, Number.isInteger(ra) && ra >= 1 ? ra : undefined);
   }
+  return res;
+}
+
+export async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const res = await fetchOk(path, init);
   return res.status === 204 ? (undefined as T) : ((await res.json()) as T);
 }

@@ -1,10 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, render, screen } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import ChatPage from './ChatPage';
 import { ApiError } from '../services/api';
 import * as svc from '../services/chatService';
+import type { StreamHandlers } from '../services/chatService';
+import type { ChatMessage } from '../types/chat';
 
 vi.mock('../services/chatService', () => ({
   MAX_CHARS: 2000,
@@ -45,7 +47,7 @@ describe('ChatPage', () => {
     expect(await screen.findByLabelText('Sua pergunta')).toBeEnabled();
     expect(screen.queryByRole('button', { name: 'Tentar de novo' })).not.toBeInTheDocument();
     expect(svc.sendMessage).toHaveBeenCalledTimes(1);
-    expect(svc.sendMessage).toHaveBeenCalledWith('a', 'pergunta de A');
+    expect(svc.sendMessage).toHaveBeenCalledWith('a', 'pergunta de A', expect.anything());
   });
 
   it('envio pendente em A não bloqueia nem aparece em B', async () => {
@@ -83,7 +85,7 @@ describe('ChatPage', () => {
       expect(retry).toBeEnabled();
       vi.mocked(svc.sendMessage).mockRejectedValueOnce(new ApiError(502, 'AI_ERROR', 'x'));
       await userEvent.click(retry);
-      expect(svc.sendMessage).toHaveBeenLastCalledWith('a', 'rápido demais');
+      expect(svc.sendMessage).toHaveBeenLastCalledWith('a', 'rápido demais', expect.anything());
     } finally {
       vi.useRealTimers();
     }
@@ -165,5 +167,133 @@ describe('ChatPage', () => {
     expect(await screen.findByText('3.357 tokens · 3.223 de entrada · 134 de saída')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /Conversa a.*3,4\smil tokens/ })).toBeInTheDocument();
     expect(svc.getConversation).toHaveBeenCalledTimes(1);
+  });
+
+  const msg = (id: number, role: 'user' | 'assistant', content: string): ChatMessage => ({ id, role, content, toolCalls: [], createdAt: '2026-12-21T14:00:00Z' });
+
+  /** Cada envio fica pendente; o teste emite os eventos na mão. */
+  const control = () => {
+    const calls: Record<string, { on: StreamHandlers; done: (answer: string) => void; fail: (e: unknown) => void }> = {};
+    vi.mocked(svc.sendMessage).mockImplementation(
+      (id, content, on = {}) =>
+        new Promise((resolve, reject) => {
+          calls[id] = { on, done: (answer) => resolve({ conversation: conv(id), messages: [msg(1, 'user', content), msg(2, 'assistant', answer)] }), fail: reject };
+        }),
+    );
+    return calls;
+  };
+  const ask = async (text: string) => {
+    await waitFor(() => expect(screen.getByLabelText('Sua pergunta')).toBeEnabled());
+    await userEvent.type(screen.getByLabelText('Sua pergunta'), `${text}{Enter}`);
+  };
+  const go = (name: RegExp) => userEvent.click(screen.getByRole('link', { name }));
+
+  it('tool descarta o rascunho, delta cresce e done substitui sem duplicar', async () => {
+    const calls = control();
+    setup();
+    await ask('quem ganhou?');
+    expect(screen.getByRole('status')).toHaveTextContent('Consultando os dados…');
+    expect(screen.getByRole('status')).not.toHaveClass('sr-only');
+
+    act(() => calls.a.on.onDelta?.('rascunho'));
+    expect(await screen.findByText('rascunho')).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveClass('sr-only');
+
+    act(() => calls.a.on.onTool?.({ name: 'search_matches', input: {} }));
+    expect(screen.queryByText('rascunho')).not.toBeInTheDocument();
+    expect(screen.getByText('search_matches')).toBeInTheDocument();
+    expect(screen.getByRole('status')).not.toHaveClass('sr-only');
+
+    act(() => calls.a.on.onDelta?.('A **FUR'));
+    act(() => calls.a.on.onDelta?.('IA**'));
+    expect((await screen.findByText('FURIA')).tagName).toBe('STRONG');
+    // A espera é anunciada uma vez e os pedaços não entram em região viva.
+    expect(screen.getByRole('status').textContent).toBe('Consultando os dados…');
+    expect(screen.getByText('FURIA').closest('[aria-live]')).toBeNull();
+
+    await act(async () => calls.a.done('A **FURIA** venceu'));
+    expect(screen.getAllByText('quem ganhou?')).toHaveLength(1);
+    expect(screen.getAllByText('FURIA')).toHaveLength(1);
+    expect(screen.getByRole('status').textContent).toBe('Resposta: A **FURIA** venceu');
+    expect(screen.getByLabelText('Sua pergunta')).toBeEnabled();
+  });
+
+  it.each([
+    [new ApiError(502, 'AI_ERROR', 'x'), 'O modelo falhou, tente de novo'],
+    [new ApiError(404, 'CONVERSATION_NOT_FOUND', 'x'), 'Esta conversa não existe mais'],
+    [new ApiError(500, 'INTERNAL_ERROR', 'x'), 'A resposta não pôde ser salva, tente de novo'],
+    [new ApiError(200, 'STREAM_CUT', 'x'), /A conexão caiu antes do fim/],
+    [new ApiError(201, 'NOT_STREAM', 'x'), /formato antigo/],
+  ])('falha no meio (%s): o parcial some e sobra o aviso', async (error, text) => {
+    const calls = control();
+    setup();
+    await ask('oi');
+    act(() => calls.a.on.onDelta?.('parcial'));
+    expect(await screen.findByText('parcial')).toBeInTheDocument();
+    await act(async () => calls.a.fail(error));
+    expect(screen.getByRole('alert')).toHaveTextContent(text);
+    expect(screen.queryByText('parcial')).not.toBeInTheDocument();
+    expect(screen.queryByText('Consultando os dados…')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Tentar de novo' })).toBeEnabled();
+  });
+
+  it('dois envios simultâneos não se misturam, mesmo terminando fora de ordem', async () => {
+    const calls = control();
+    setup();
+    await ask('de A');
+    act(() => calls.a.on.onDelta?.('parcial de A'));
+    await go(/Conversa b/);
+    await ask('de B');
+    act(() => calls.b.on.onDelta?.('parcial de B'));
+    expect(await screen.findByText('parcial de B')).toBeInTheDocument();
+    expect(screen.queryByText('parcial de A')).not.toBeInTheDocument();
+
+    await go(/Conversa a/);
+    expect(await screen.findByText('parcial de A')).toBeInTheDocument();
+    expect(screen.queryByText('parcial de B')).not.toBeInTheDocument();
+
+    await act(async () => calls.b.done('final de B'));
+    expect(screen.getByText('parcial de A')).toBeInTheDocument();
+    expect(screen.queryByText('final de B')).not.toBeInTheDocument();
+    await act(async () => calls.a.done('final de A'));
+    expect(screen.getByText('final de A')).toBeInTheDocument();
+
+    await go(/Conversa b/);
+    expect(await screen.findByText('final de B')).toBeInTheDocument();
+    expect(screen.queryByText('final de A')).not.toBeInTheDocument();
+  });
+
+  const newChat = () => {
+    vi.mocked(svc.createConversation).mockResolvedValue(conv('n'));
+    vi.mocked(svc.deleteConversation).mockReset().mockResolvedValue(undefined);
+    render(
+      <MemoryRouter initialEntries={['/chat']}>
+        <Routes>
+          <Route path="/chat/:id?" element={<ChatPage />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+  };
+
+  it.each([
+    [new ApiError(502, 'AI_ERROR', 'x'), 1],
+    [new ApiError(500, 'INTERNAL_ERROR', 'x'), 1],
+    [new ApiError(200, 'STREAM_CUT', 'x'), 0],
+    [new ApiError(201, 'NOT_STREAM', 'x'), 0],
+  ])('chat novo com falha (%s) apaga a conversa vazia só quando nada foi gravado', async (error, deletes) => {
+    const calls = control();
+    newChat();
+    await ask('oi');
+    await act(async () => calls.n.fail(error));
+    expect(svc.deleteConversation).toHaveBeenCalledTimes(deletes);
+  });
+
+  it('não navega para a conversa criada se o usuário já saiu da tela nova', async () => {
+    const calls = control();
+    newChat();
+    await ask('nova');
+    await go(/Conversa b/);
+    await act(async () => calls.n.done('resposta nova'));
+    expect(screen.queryByText('resposta nova')).not.toBeInTheDocument();
   });
 });

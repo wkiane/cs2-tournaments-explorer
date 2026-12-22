@@ -6,31 +6,15 @@ import type { ConversationList } from '../components/ConversationSidebar';
 import MessageBubble from '../components/MessageBubble';
 import StateMessage from '../components/StateMessage';
 import UsageLine from '../components/UsageLine';
+import { useChatTurns } from '../hooks/useChatTurns';
+import { useFollowBottom } from '../hooks/useFollowBottom';
 import { useResource } from '../hooks/useResource';
 import { waitText } from '../utils/waitText';
 import { ApiError } from '../services/api';
-import { createConversation, deleteConversation, getConversation, listConversations, sendMessage } from '../services/chatService';
-import type { ChatMessage, ConversationSummary } from '../types/chat';
+import { deleteConversation, getConversation, listConversations } from '../services/chatService';
+import type { ConversationSummary } from '../types/chat';
 
 const SUGGESTIONS = ['Quanto foi a final do major?', 'Quem foi campeão?', 'Como foi a FURIA no evento?'];
-
-const DEFAULT_WAIT = 60;
-
-// Fora do componente: a regra de pureza do React não aceita Date.now no corpo dele.
-const deadline = (secs: number) => Date.now() + secs * 1000;
-const secsLeft = (until: number) => Math.max(0, Math.ceil((until - Date.now()) / 1000));
-
-function errorText(e: unknown): string {
-  if (e instanceof ApiError) {
-    if (e.code === 'RATE_LIMIT_UNAVAILABLE') return 'Chat temporariamente indisponível, tente mais tarde';
-    if (e.status === 429) return e.message;
-    if (e.status === 503) return 'Chat indisponível: chave do LLM não configurada';
-    if (e.status === 502) return 'O modelo falhou, tente de novo';
-    if (e.status === 404) return 'Esta conversa não existe mais';
-    return 'Não foi possível enviar a pergunta. Confira o texto e tente de novo';
-  }
-  return 'Sem conexão com a API';
-}
 
 const upsert = (items: ConversationSummary[], c: ConversationSummary) => [c, ...items.filter((x) => x.id !== c.id)];
 
@@ -40,33 +24,16 @@ export default function ChatPage() {
   const [list, setList] = useState<ConversationList>({ status: 'loading', items: [] });
   const [reload, setReload] = useState(0);
   const [panelOpen, setPanelOpen] = useState(false);
-  // Conversa e mensagens em memória (após enviar), para não rebuscar ao navegar de /chat para /chat/:id.
-  const [local, setLocal] = useState<{ conversation: ConversationSummary; messages: ChatMessage[] } | null>(null);
-  // convId = conversa de origem do envio (null = tela nova); só aparece nela.
-  const [pending, setPending] = useState<{ convId: string | null; text: string } | null>(null);
-  const [failedAll, setFailedAll] = useState<{ convId: string | null; text: string; message: string } | null>(null);
-  // O limite é por IP: o bloqueio vale para todas as conversas; só o aviso fica na conversa de origem.
-  // Prazo absoluto: timers atrasam em aba em segundo plano, então a contagem sempre recalcula pelo relógio.
-  const [until, setUntil] = useState(0);
-  const [left, setLeft] = useState(0);
-  const blocked = left > 0;
-  useEffect(() => {
-    if (!until) return;
-    const tick = () => setLeft(secsLeft(until));
-    const t = setInterval(tick, 1000);
-    document.addEventListener('visibilitychange', tick);
-    return () => {
-      clearInterval(t);
-      document.removeEventListener('visibilitychange', tick);
-    };
-  }, [until]);
   const here = id ?? null;
   const idRef = useRef(here);
   useEffect(() => {
     idRef.current = here;
   }, [here]);
-  const asking = pending?.convId === here ? pending.text : null;
-  const failed = failedAll?.convId === here ? failedAll : null;
+  const { turn, sent, said, left, send: ask, forget } = useChatTurns(here);
+  const blocked = left > 0;
+  const busy = !!turn && !turn.failed;
+  const failed = turn?.failed;
+  const follow = useFollowBottom(!!turn || (!!here && said?.key === here)); // inclui o aviso de erro
 
   useEffect(() => {
     let live = true;
@@ -80,43 +47,19 @@ export default function ChatPage() {
   }, [reload]);
 
   const loaded = useResource(id ?? '', () => (id ? getConversation(id) : Promise.resolve(null)));
-  const sent = local && local.conversation.id === id ? local : null;
   const mine = sent?.messages ?? null;
   const messages = mine ?? loaded.data?.messages ?? [];
   const conversation = sent?.conversation ?? loaded.data?.conversation;
   const loading = !!id && !mine && loaded.loading;
   const notFound = !mine && loaded.error instanceof ApiError && loaded.error.status === 404;
   const loadError = !mine && !!loaded.error && !notFound;
-  const busy = asking !== null;
 
-  const send = async (text: string, from: string | null = here) => {
-    setPending({ convId: from, text });
-    setFailedAll(null);
-    setLeft(0);
-    setUntil(0);
-    let cid = from ?? undefined;
-    let created = false;
-    try {
-      if (!cid) {
-        cid = (await createConversation()).id;
-        created = true;
-      }
-      const res = await sendMessage(cid, text);
-      setLocal({ conversation: res.conversation, messages: [...messages, ...res.messages] });
-      setList((l) => ({ status: 'ok', items: upsert(l.items, res.conversation) }));
-      if (created && idRef.current === from) navigate(`/chat/${cid}`, { replace: true });
-    } catch (e) {
-      if (e instanceof ApiError && e.status === 429) {
-        const secs = e.retryAfter ?? DEFAULT_WAIT;
-        setLeft(secs);
-        setUntil(deadline(secs));
-      }
-      setFailedAll({ convId: from, text, message: errorText(e) });
-      // Só apaga a conversa vazia se o servidor garantiu que não gravou (429/5xx); em rede/timeout pode ter gravado.
-      if (created && cid && e instanceof ApiError && (e.status >= 500 || e.status === 429)) void deleteConversation(cid).catch(() => undefined);
-    } finally {
-      setPending(null);
-    }
+  const send = (text: string) => {
+    follow();
+    void ask(text, messages, ({ conversation }, created) => {
+      setList((l) => ({ status: 'ok', items: upsert(l.items, conversation) }));
+      if (created && idRef.current === here) navigate(`/chat/${conversation.id}`, { replace: true });
+    });
   };
 
   const remove = async (target: string) => {
@@ -125,6 +68,7 @@ export default function ChatPage() {
     } catch (e) {
       if (!(e instanceof ApiError && e.status === 404)) throw e;
     }
+    forget(target);
     setList((l) => ({ ...l, items: l.items.filter((c) => c.id !== target) }));
     if (target === id) navigate('/chat');
   };
@@ -180,7 +124,7 @@ export default function ChatPage() {
                         <button
                           type="button"
                           disabled={blocked}
-                          onClick={() => void send(s)}
+                          onClick={() => send(s)}
                           className="border border-gold px-3 py-1.5 text-gold hover:bg-gold hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white disabled:opacity-40"
                         >
                           {s}
@@ -190,18 +134,26 @@ export default function ChatPage() {
                   </ul>
                 </div>
               ) : (
-                <div className="flex flex-col gap-4" aria-live="polite">
+                <div className="flex flex-col gap-4">
                   {messages.map((m) => (
                     <MessageBubble key={m.id} message={m} toolCalls={m.toolCalls} />
                   ))}
-                  {asking && <MessageBubble message={{ role: 'user', content: asking }} />}
+                  {busy && (
+                    <>
+                      <MessageBubble message={{ role: 'user', content: turn.text }} />
+                      <MessageBubble message={{ role: 'assistant', content: turn.draft }} toolCalls={turn.tools} />
+                    </>
+                  )}
                 </div>
               )}
 
-              {busy && <p role="status" className="animate-pulse text-mist">Consultando os dados…</p>}
+              {/* Sempre montado: o leitor de tela ouve a espera e a resposta final uma vez, não cada pedaço. */}
+              <p role="status" className={busy && !turn.draft ? 'text-mist motion-safe:animate-pulse' : 'sr-only'}>
+                {busy ? 'Consultando os dados…' : said && said.key === here && `Resposta: ${said.text}`}
+              </p>
               {failed && (
                 <div role="alert" className="flex flex-col gap-3 border border-red-400/50 p-4 text-red-300">
-                  {blocked ? (
+                  {blocked && failed.limited ? (
                     <>
                       <span>Muitas perguntas seguidas. Tente de novo em {waitText(left)}</span>
                       <span className="text-mist">{failed.message}</span>
@@ -209,11 +161,11 @@ export default function ChatPage() {
                   ) : (
                     <span>{failed.message}</span>
                   )}
-                  <q className="line-clamp-2 text-mist">{failed.text}</q>
+                  <q className="line-clamp-2 text-mist">{turn.text}</q>
                   <button
                     type="button"
-                    disabled={blocked}
-                    onClick={() => void send(failed.text, failed.convId)}
+                    disabled={blocked || loading}
+                    onClick={() => send(turn.text)}
                     className="self-start border border-red-300 px-3 py-1 hover:bg-red-300 hover:text-ink focus-visible:outline-2 focus-visible:outline-white disabled:opacity-40"
                   >
                     Tentar de novo
@@ -221,7 +173,7 @@ export default function ChatPage() {
                 </div>
               )}
 
-              <ChatInput disabled={busy || loading || blocked} onSend={(t) => void send(t)} />
+              <ChatInput disabled={busy || loading || blocked} onSend={send} />
             </>
           )}
         </div>
