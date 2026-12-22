@@ -24,7 +24,7 @@ var ErrTooManyIterations = errors.New("agent: limite de iterações de ferrament
 
 // LLM é o que o agente precisa de um provedor compatível com OpenAI Chat Completions.
 type LLM interface {
-	Chat(ctx context.Context, sessionID string, msgs []openai.ChatCompletionMessageParamUnion, tools []openai.ChatCompletionToolUnionParam) (*openai.ChatCompletionMessage, models.Usage, error)
+	Chat(ctx context.Context, sessionID string, msgs []openai.ChatCompletionMessageParamUnion, tools []openai.ChatCompletionToolUnionParam, onText func(string)) (*openai.ChatCompletionMessage, models.Usage, error)
 }
 
 type Message struct{ Role, Content string }
@@ -80,7 +80,7 @@ func (a *Agent) Run(ctx context.Context, sessionID string, history []Message) (*
 		if i == maxIterations-1 {
 			tools = nil // última chance: sem ferramentas, o modelo precisa responder
 		}
-		reply, usage, err := a.llm.Chat(ctx, sessionID, msgs, tools)
+		reply, usage, err := a.llm.Chat(ctx, sessionID, msgs, tools, nil)
 		res.Usage.InputTokens += usage.InputTokens
 		res.Usage.OutputTokens += usage.OutputTokens
 		if err != nil {
