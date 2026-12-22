@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/gofiber/fiber/v3"
 	"github.com/stretchr/testify/assert"
@@ -31,21 +32,84 @@ type fakeRunner struct {
 	calls   int
 }
 
-func (f *fakeRunner) Run(_ context.Context, session string, h []agent.Message) (*agent.Result, error) {
+func (f *fakeRunner) Run(_ context.Context, session string, h []agent.Message, _ agent.Emit) (*agent.Result, error) {
 	f.calls++
 	f.session, f.history = session, h
 	return f.res, f.err
 }
 
 func convApp(db *gorm.DB, r controllers.ChatRunner) *fiber.App {
+	return appFor(&controllers.ConversationController{DB: db, Agent: r})
+}
+
+func appFor(c *controllers.ConversationController) *fiber.App {
 	app := fiber.New(fiber.Config{ErrorHandler: middleware.ErrorHandler})
-	c := &controllers.ConversationController{DB: db, Agent: r}
 	app.Get("/conversations", c.Index)
 	app.Post("/conversations", c.Create)
 	app.Get("/conversations/:id", c.Show)
 	app.Delete("/conversations/:id", c.Delete)
 	app.Post("/conversations/:id/messages", c.SendMessage)
 	return app
+}
+
+type sseEvent struct {
+	name string
+	data map[string]any
+}
+
+// parseSSE exige o formato do contrato: "event:", uma linha "data:" e uma linha em branco.
+func parseSSE(t *testing.T, raw string) (out []sseEvent) {
+	t.Helper()
+	require.True(t, strings.HasSuffix(raw, "\n\n"), "stream: %q", raw)
+	for _, block := range strings.Split(strings.TrimSuffix(raw, "\n\n"), "\n\n") {
+		lines := strings.Split(block, "\n")
+		require.Len(t, lines, 2, "evento: %q", block)
+		name, ok := strings.CutPrefix(lines[0], "event: ")
+		require.True(t, ok, block)
+		data, ok := strings.CutPrefix(lines[1], "data: ")
+		require.True(t, ok, block)
+		e := sseEvent{name: name}
+		require.NoError(t, json.Unmarshal([]byte(data), &e.data))
+		out = append(out, e)
+	}
+	return
+}
+
+// stream envia uma pergunta que deve ser aceita e devolve os eventos.
+func stream(t *testing.T, app *fiber.App, id, body string) []sseEvent {
+	t.Helper()
+	req := httptest.NewRequest("POST", "/conversations/"+id+"/messages", strings.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := app.Test(req)
+	require.NoError(t, err)
+	require.Equal(t, 200, resp.StatusCode)
+	assert.Equal(t, "text/event-stream", resp.Header.Get("Content-Type"))
+	assert.Equal(t, "no-cache", resp.Header.Get("Cache-Control"))
+	assert.Equal(t, "no", resp.Header.Get("X-Accel-Buffering"))
+	assert.True(t, resp.Close, "o servidor encerra a conexão")
+	raw, err := io.ReadAll(resp.Body)
+	require.NoError(t, err)
+	return parseSSE(t, string(raw))
+}
+
+// doneOf exige que o último evento seja o único final, e que seja done.
+func doneOf(t *testing.T, events []sseEvent) map[string]any {
+	t.Helper()
+	require.NotEmpty(t, events)
+	last := events[len(events)-1]
+	require.Equal(t, "done", last.name, "%v", last.data)
+	return last.data
+}
+
+// errorOnly exige um único evento, error, com o código dado.
+func errorOnly(t *testing.T, events []sseEvent, code string) string {
+	t.Helper()
+	require.Len(t, events, 1)
+	assert.Equal(t, "error", events[0].name)
+	assert.Equal(t, code, errCode(events[0].data))
+	msg, _ := events[0].data["error"].(map[string]any)["message"].(string)
+	assert.NotEmpty(t, msg)
+	return msg
 }
 
 func call(t *testing.T, app *fiber.App, method, path, body string) (int, map[string]any) {
@@ -155,15 +219,13 @@ func TestConversationController_Delete(t *testing.T) {
 	assert.Equal(t, "CONVERSATION_NOT_FOUND", errCode(body))
 }
 
-func TestConversationController_SendMessage_201(t *testing.T) {
+func TestConversationController_SendMessage_Done(t *testing.T) {
 	db := testutil.DB(t)
 	id := newConv(t, db)
 	f := &fakeRunner{res: &agent.Result{Reply: "FURIA 3x1", ToolCalls: []agent.ToolCall{{Name: "list_events", Input: json.RawMessage(`{}`)}}}}
-	app := convApp(db, f)
 
-	status, body := call(t, app, "POST", "/conversations/"+id+"/messages", `{"content":"  final?  "}`)
+	body := doneOf(t, stream(t, convApp(db, f), id, `{"content":"  final?  "}`))
 
-	assert.Equal(t, 201, status)
 	assert.Equal(t, "final?", body["conversation"].(map[string]any)["title"])
 	msgs := body["messages"].([]any)
 	require.Len(t, msgs, 2)
@@ -177,6 +239,28 @@ func TestConversationController_SendMessage_201(t *testing.T) {
 	assert.EqualValues(t, 2, countMsgs(db, id))
 }
 
+func TestConversationController_SendMessage_RepassaToolEDeltaAntesDoDone(t *testing.T) {
+	db := testutil.DB(t)
+	id := newConv(t, db)
+	const text = "linha 1\n\nlinha 2: ação\r\n"
+	f := runFunc(func(_ context.Context, emit agent.Emit) (*agent.Result, error) {
+		emit("delta", agent.Delta{Text: "rascunho"})
+		emit("tool", agent.ToolCall{Name: "list_events", Input: json.RawMessage("{\n}")})
+		emit("delta", agent.Delta{Text: text})
+		return &agent.Result{Reply: text}, nil
+	})
+
+	events := stream(t, convApp(db, f), id, `{"content":"oi"}`)
+
+	require.Len(t, events, 4)
+	assert.Equal(t, sseEvent{"delta", map[string]any{"text": "rascunho"}}, events[0])
+	assert.Equal(t, sseEvent{"tool", map[string]any{"name": "list_events", "input": map[string]any{}}}, events[1])
+	assert.Equal(t, sseEvent{"delta", map[string]any{"text": text}}, events[2])
+	msgs := doneOf(t, events)["messages"].([]any)
+	assert.Equal(t, text, msgs[1].(map[string]any)["content"])
+	assert.Equal(t, []any{}, msgs[1].(map[string]any)["toolCalls"])
+}
+
 func TestConversationController_SendMessage_EnviaHistoricoDas20Ultimas(t *testing.T) {
 	db := testutil.DB(t)
 	id := newConv(t, db)
@@ -186,9 +270,8 @@ func TestConversationController_SendMessage_EnviaHistoricoDas20Ultimas(t *testin
 	}
 	f := &fakeRunner{res: &agent.Result{Reply: "ok", ToolCalls: []agent.ToolCall{}}}
 
-	status, _ := call(t, convApp(db, f), "POST", "/conversations/"+id+"/messages", `{"content":"nova"}`)
+	doneOf(t, stream(t, convApp(db, f), id, `{"content":"nova"}`))
 
-	assert.Equal(t, 201, status)
 	require.Len(t, f.history, 21)
 	assert.Equal(t, agent.Message{Role: "user", Content: "nova"}, f.history[20])
 	assert.Equal(t, "assistant", f.history[19].Role)
@@ -232,9 +315,7 @@ func TestConversationController_SendMessage_Aceita2000Runas(t *testing.T) {
 	id := newConv(t, db)
 	f := &fakeRunner{res: &agent.Result{Reply: "x", ToolCalls: []agent.ToolCall{}}}
 
-	status, _ := call(t, convApp(db, f), "POST", "/conversations/"+id+"/messages", `{"content":"`+strings.Repeat("é", 2000)+`"}`)
-
-	assert.Equal(t, 201, status)
+	doneOf(t, stream(t, convApp(db, f), id, `{"content":"`+strings.Repeat("é", 2000)+`"}`))
 }
 
 func TestConversationController_SendMessage_503SemChave(t *testing.T) {
@@ -248,16 +329,14 @@ func TestConversationController_SendMessage_503SemChave(t *testing.T) {
 	assert.Zero(t, countMsgs(db, id))
 }
 
-func TestConversationController_SendMessage_502NaoGrava(t *testing.T) {
-	for _, e := range []error{errors.New("boom segredo"), agent.ErrTooManyIterations, agent.ErrEmptyReply} {
+func TestConversationController_SendMessage_AIErrorNaoGrava(t *testing.T) {
+	for _, e := range []error{errors.New("boom segredo"), agent.ErrTooManyIterations, agent.ErrEmptyReply, context.DeadlineExceeded} {
 		db := testutil.DB(t)
 		id := newConv(t, db)
 
-		status, body := call(t, convApp(db, &fakeRunner{err: e}), "POST", "/conversations/"+id+"/messages", `{"content":"oi"}`)
+		msg := errorOnly(t, stream(t, convApp(db, &fakeRunner{err: e}), id, `{"content":"oi"}`), "AI_ERROR")
 
-		assert.Equal(t, 502, status)
-		assert.Equal(t, "AI_ERROR", errCode(body))
-		assert.NotContains(t, body["error"].(map[string]any)["message"], "segredo")
+		assert.NotContains(t, msg, "segredo")
 		assert.Zero(t, countMsgs(db, id))
 		c, _ := models.FindConversation(db, id)
 		assert.Equal(t, "Nova conversa", c.Title)
@@ -282,7 +361,7 @@ func TestConversationController_SendMessage_TimestampsBatemComGET(t *testing.T) 
 	f := &fakeRunner{res: &agent.Result{Reply: "x", ToolCalls: []agent.ToolCall{}}}
 	app := convApp(db, f)
 
-	_, posted := call(t, app, "POST", "/conversations/"+id+"/messages", `{"content":"oi"}`)
+	posted := doneOf(t, stream(t, app, id, `{"content":"oi"}`))
 	_, got := call(t, app, "GET", "/conversations/"+id, "")
 
 	assert.Equal(t, got["conversation"], posted["conversation"])
@@ -314,9 +393,10 @@ func TestConversationController_UsageEmTodasAsRotas(t *testing.T) {
 	assert.Equal(t, usageJSON(0, 0), created["usage"])
 	path := "/conversations/" + created["id"].(string)
 
-	_, posted := call(t, app, "POST", path+"/messages", `{"content":"oi"}`)
+	id := created["id"].(string)
+	posted := doneOf(t, stream(t, app, id, `{"content":"oi"}`))
 	assert.Equal(t, usageJSON(3223, 134), posted["conversation"].(map[string]any)["usage"])
-	_, posted = call(t, app, "POST", path+"/messages", `{"content":"de novo"}`)
+	posted = doneOf(t, stream(t, app, id, `{"content":"de novo"}`))
 	assert.Equal(t, usageJSON(6446, 268), posted["conversation"].(map[string]any)["usage"])
 
 	_, shown := call(t, app, "GET", path, "")
@@ -325,17 +405,15 @@ func TestConversationController_UsageEmTodasAsRotas(t *testing.T) {
 	assert.Equal(t, usageJSON(6446, 268), listed["conversations"].([]any)[0].(map[string]any)["usage"])
 }
 
-func TestConversationController_SendMessage_502SomaUsoSemGravarMensagens(t *testing.T) {
+func TestConversationController_SendMessage_AIErrorSomaUsoSemGravarMensagens(t *testing.T) {
 	db := testutil.DB(t)
 	id := newConv(t, db)
 	before, err := models.FindConversation(db, id)
 	require.NoError(t, err)
 	f := &fakeRunner{res: &agent.Result{Usage: models.Usage{InputTokens: 500, OutputTokens: 20}}, err: agent.ErrTooManyIterations}
 
-	status, body := call(t, convApp(db, f), "POST", "/conversations/"+id+"/messages", `{"content":"oi"}`)
+	errorOnly(t, stream(t, convApp(db, f), id, `{"content":"oi"}`), "AI_ERROR")
 
-	assert.Equal(t, 502, status)
-	assert.Equal(t, "AI_ERROR", errCode(body))
 	assert.Zero(t, countMsgs(db, id))
 	got, err := models.FindConversation(db, id)
 	require.NoError(t, err)
@@ -344,45 +422,89 @@ func TestConversationController_SendMessage_502SomaUsoSemGravarMensagens(t *test
 	assert.True(t, got.UpdatedAt.Equal(before.UpdatedAt))
 }
 
-type runFunc func() (*agent.Result, error)
+type runFunc func(context.Context, agent.Emit) (*agent.Result, error)
 
-func (f runFunc) Run(context.Context, string, []agent.Message) (*agent.Result, error) { return f() }
+func (f runFunc) Run(ctx context.Context, _ string, _ []agent.Message, emit agent.Emit) (*agent.Result, error) {
+	return f(ctx, emit)
+}
 
-// O prazo da pergunta já estourou quando o 502 vai somar o uso.
-func TestConversationController_SendMessage_502SomaUsoComContextoCancelado(t *testing.T) {
+// O prazo vale durante o stream (o handler já retornou) e o uso é somado mesmo depois de estourar.
+func TestConversationController_SendMessage_PrazoCobreOStream(t *testing.T) {
 	db := testutil.DB(t)
 	id := newConv(t, db)
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	h := &controllers.ConversationController{DB: db, Agent: runFunc(func() (*agent.Result, error) {
-		cancel()
-		return &agent.Result{Usage: models.Usage{InputTokens: 9, OutputTokens: 1}}, context.Canceled
-	})}
-	app := fiber.New()
-	app.Post("/conversations/:id/messages", func(c fiber.Ctx) error {
-		c.SetContext(ctx)
-		return h.SendMessage(c)
+	f := runFunc(func(ctx context.Context, _ agent.Emit) (*agent.Result, error) {
+		time.Sleep(50 * time.Millisecond)
+		assert.NoError(t, ctx.Err(), "o contexto não pode ser cancelado no retorno do handler")
+		select {
+		case <-ctx.Done():
+		case <-time.After(5 * time.Second):
+			t.Error("o prazo não estourou")
+		}
+		return &agent.Result{Usage: models.Usage{InputTokens: 9, OutputTokens: 1}}, ctx.Err()
 	})
+	app := appFor(&controllers.ConversationController{DB: db, Agent: f, Timeout: 300 * time.Millisecond})
 
-	status, _ := call(t, app, "POST", "/conversations/"+id+"/messages", `{"content":"oi"}`)
+	errorOnly(t, stream(t, app, id, `{"content":"oi"}`), "AI_ERROR")
 
-	assert.Equal(t, 502, status)
 	got, err := models.FindConversation(db, id)
 	require.NoError(t, err)
 	assert.Equal(t, models.Usage{InputTokens: 9, OutputTokens: 1}, got.Usage)
 }
 
-func TestConversationController_SendMessage_FalhaAoSomarUsoMantem502(t *testing.T) {
+func TestConversationController_SendMessage_FalhaAoSomarUsoMantemAIError(t *testing.T) {
 	db := testutil.DB(t)
 	id := newConv(t, db)
-	f := runFunc(func() (*agent.Result, error) {
+	f := runFunc(func(context.Context, agent.Emit) (*agent.Result, error) {
 		// a conversa some durante a pergunta: a soma do uso falha
 		require.NoError(t, models.DeleteConversation(db, id))
 		return &agent.Result{Usage: models.Usage{InputTokens: 1}}, errors.New("boom")
 	})
 
-	status, body := call(t, convApp(db, f), "POST", "/conversations/"+id+"/messages", `{"content":"oi"}`)
+	errorOnly(t, stream(t, convApp(db, f), id, `{"content":"oi"}`), "AI_ERROR")
+}
 
-	assert.Equal(t, 502, status)
-	assert.Equal(t, "AI_ERROR", errCode(body))
+func TestConversationController_SendMessage_ConversaApagadaDuranteAResposta(t *testing.T) {
+	db := testutil.DB(t)
+	id := newConv(t, db)
+	f := runFunc(func(context.Context, agent.Emit) (*agent.Result, error) {
+		require.NoError(t, models.DeleteConversation(db, id))
+		return &agent.Result{Reply: "x"}, nil
+	})
+
+	errorOnly(t, stream(t, convApp(db, f), id, `{"content":"oi"}`), "CONVERSATION_NOT_FOUND")
+	assert.Zero(t, countMsgs(db, id))
+}
+
+func TestConversationController_SendMessage_FalhaAoGravarEhInternalError(t *testing.T) {
+	db := testutil.DB(t)
+	id := newConv(t, db)
+	f := &fakeRunner{res: &agent.Result{Reply: "a\x00b"}} // o Postgres rejeita NUL
+
+	errorOnly(t, stream(t, convApp(db, f), id, `{"content":"oi"}`), "INTERNAL_ERROR")
+	assert.Zero(t, countMsgs(db, id))
+}
+
+func TestConversationController_SendMessage_PanicNoAgenteViraInternalError(t *testing.T) {
+	db := testutil.DB(t)
+	id := newConv(t, db)
+	f := runFunc(func(context.Context, agent.Emit) (*agent.Result, error) { panic("segredo") })
+
+	msg := errorOnly(t, stream(t, convApp(db, f), id, `{"content":"oi"}`), "INTERNAL_ERROR")
+
+	assert.NotContains(t, msg, "segredo")
+	assert.Zero(t, countMsgs(db, id))
+}
+
+func TestConversationController_SendMessage_RespostaNoFimDoPrazoEhGravada(t *testing.T) {
+	db := testutil.DB(t)
+	id := newConv(t, db)
+	f := runFunc(func(ctx context.Context, _ agent.Emit) (*agent.Result, error) {
+		<-ctx.Done() // a resposta chega quando o prazo da pergunta acabou
+		return &agent.Result{Reply: "em cima da hora"}, nil
+	})
+	app := appFor(&controllers.ConversationController{DB: db, Agent: f, Timeout: 300 * time.Millisecond})
+
+	doneOf(t, stream(t, app, id, `{"content":"oi"}`))
+
+	assert.EqualValues(t, 2, countMsgs(db, id))
 }

@@ -22,7 +22,7 @@ import (
 // fakeLLM troca o modelo real: o teste não gasta cota e o resultado é sempre o mesmo.
 type fakeLLM struct{ sessions []string }
 
-func (f *fakeLLM) Chat(ctx context.Context, session string, msgs []openai.ChatCompletionMessageParamUnion, _ []openai.ChatCompletionToolUnionParam) (*openai.ChatCompletionMessage, models.Usage, error) {
+func (f *fakeLLM) Chat(ctx context.Context, session string, msgs []openai.ChatCompletionMessageParamUnion, _ []openai.ChatCompletionToolUnionParam, _ func(string)) (*openai.ChatCompletionMessage, models.Usage, error) {
 	usage := models.Usage{InputTokens: 10, OutputTokens: 3}
 	f.sessions = append(f.sessions, session)
 	question := ""
@@ -90,7 +90,7 @@ func TestRun_EnviaHistoricoAntesDaPergunta(t *testing.T) {
 
 type runnerFunc func([]agent.Message)
 
-func (f runnerFunc) Run(_ context.Context, _ string, h []agent.Message) (*agent.Result, error) {
+func (f runnerFunc) Run(_ context.Context, _ string, h []agent.Message, _ agent.Emit) (*agent.Result, error) {
 	f(h)
 	return &agent.Result{Reply: "ok"}, nil
 }
@@ -125,6 +125,6 @@ func TestRun_FalhaDoModeloContaComoFalha(t *testing.T) {
 
 type errRunner struct{ err error }
 
-func (r errRunner) Run(context.Context, string, []agent.Message) (*agent.Result, error) {
+func (r errRunner) Run(context.Context, string, []agent.Message, agent.Emit) (*agent.Result, error) {
 	return nil, r.err
 }

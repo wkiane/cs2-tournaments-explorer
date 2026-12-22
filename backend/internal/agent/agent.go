@@ -24,7 +24,7 @@ var ErrTooManyIterations = errors.New("agent: limite de iterações de ferrament
 
 // LLM é o que o agente precisa de um provedor compatível com OpenAI Chat Completions.
 type LLM interface {
-	Chat(ctx context.Context, sessionID string, msgs []openai.ChatCompletionMessageParamUnion, tools []openai.ChatCompletionToolUnionParam) (*openai.ChatCompletionMessage, models.Usage, error)
+	Chat(ctx context.Context, sessionID string, msgs []openai.ChatCompletionMessageParamUnion, tools []openai.ChatCompletionToolUnionParam, onText func(string)) (*openai.ChatCompletionMessage, models.Usage, error)
 }
 
 type Message struct{ Role, Content string }
@@ -38,6 +38,14 @@ type Result struct {
 	Reply     string       `json:"reply"`
 	ToolCalls []ToolCall   `json:"toolCalls"`
 	Usage     models.Usage `json:"usage"` // soma de todas as chamadas desta execução
+}
+
+// Emit avisa quem está ouvindo, enquanto Run trabalha: ("tool", ToolCall) antes de cada ferramenta
+// e ("delta", Delta) a cada pedaço de texto.
+type Emit func(event string, data any)
+
+type Delta struct {
+	Text string `json:"text"`
 }
 
 type Agent struct {
@@ -64,8 +72,12 @@ func New(llm LLM, db *gorm.DB) *Agent {
 }
 
 // Run conduz o loop: chama o modelo, executa as ferramentas pedidas e repete até a resposta final.
-// O Result nunca é nil: com erro, ele traz o uso gasto até ali.
-func (a *Agent) Run(ctx context.Context, sessionID string, history []Message) (*Result, error) {
+// O Result nunca é nil: com erro, ele traz o uso gasto até ali. emit nil = ninguém ouvindo.
+func (a *Agent) Run(ctx context.Context, sessionID string, history []Message, emit Emit) (*Result, error) {
+	if emit == nil {
+		emit = func(string, any) {}
+	}
+	onText := func(s string) { emit("delta", Delta{s}) }
 	msgs := []openai.ChatCompletionMessageParamUnion{openai.SystemMessage(systemPrompt)}
 	for _, m := range history {
 		if m.Role == "assistant" {
@@ -80,7 +92,7 @@ func (a *Agent) Run(ctx context.Context, sessionID string, history []Message) (*
 		if i == maxIterations-1 {
 			tools = nil // última chance: sem ferramentas, o modelo precisa responder
 		}
-		reply, usage, err := a.llm.Chat(ctx, sessionID, msgs, tools)
+		reply, usage, err := a.llm.Chat(ctx, sessionID, msgs, tools, onText)
 		res.Usage.InputTokens += usage.InputTokens
 		res.Usage.OutputTokens += usage.OutputTokens
 		if err != nil {
@@ -104,7 +116,9 @@ func (a *Agent) Run(ctx context.Context, sessionID string, history []Message) (*
 			if json.Unmarshal(input, &obj) != nil || obj == nil {
 				input = json.RawMessage(`{}`) // o front espera sempre um objeto
 			}
-			res.ToolCalls = append(res.ToolCalls, ToolCall{tc.Function.Name, input})
+			call := ToolCall{tc.Function.Name, input}
+			res.ToolCalls = append(res.ToolCalls, call)
+			emit("tool", call)
 			msgs = append(msgs, openai.ToolMessage(RunTool(ctx, a.db, tc.Function.Name, args), tc.ID))
 		}
 	}
