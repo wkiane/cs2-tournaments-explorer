@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"sync"
 	"testing"
 
 	"github.com/openai/openai-go/v3"
@@ -45,4 +46,26 @@ func TestNewOpenAI_ErroDoProvedorNaoVazaCorpoNemChave(t *testing.T) {
 
 	require.Error(t, err)
 	assert.NotContains(t, err.Error(), "segredo")
+}
+
+func TestNewOpenAI_AcumulaTokensComChamadasConcorrentes(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"choices":[{"message":{"role":"assistant","content":"oi"}}],"usage":{"prompt_tokens":10,"completion_tokens":3,"total_tokens":13}}`))
+	}))
+	defer srv.Close()
+	llm := agent.NewOpenAI(srv.URL, "k", "m")
+	var wg sync.WaitGroup
+	for range 5 {
+		wg.Go(func() {
+			_, err := llm.Chat(context.Background(), "s", nil, nil)
+			assert.NoError(t, err)
+		})
+	}
+	wg.Wait()
+
+	in, out := llm.(agent.UsageReporter).Usage()
+
+	assert.Equal(t, int64(50), in)
+	assert.Equal(t, int64(15), out)
 }
