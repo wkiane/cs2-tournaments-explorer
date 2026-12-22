@@ -1,6 +1,6 @@
 # Melhorias e pendências
 
-Só o que está pendente ou não foi iniciado. O que ficou pronto sai daqui.
+Aqui fica só o que está pendente ou não foi iniciado. O que ficou pronto sai daqui.
 
 ## Não iniciado
 
@@ -12,7 +12,7 @@ Em ordem de prioridade.
    - Eval pausado. Este é o ponto de retomada.
 
 2. **BYOK (chave do próprio usuário).** Depende do login (ver "Antes do deploy").
-   - Quem usa a própria chave provavelmente não deve contar no teto global de 1000/dia. Rever o rate limit.
+   - Os tetos a rever estão no item dos 5 IPs, na mesma seção.
 
 3. **LLM como juiz no eval.** O corretor compara texto. Passa com negação ("não foi 3x1") e não converte número por extenso.
    - Custo: mais uma chamada paga por caso.
@@ -81,5 +81,5 @@ Do mais visível ao menos visível. Cada item: o problema, o que fazer, e o arqu
 
 ### Eval
 
-- `deepseek-v4.1-flash` não foi medido. Ele é o `LLM_MODEL` do `.env` local, mas o baseline foi só com `glm-5.3-flash`. **Fazer:** em `backend/`, rodar `make eval MODEL=glm-5.3-flash,deepseek-v4.1-flash`. Gasta cota do OpenCode.
+- `deepseek-v4.1-flash` não foi medido. Falta comparar com o `glm-5.3-flash`. **Fazer:** em `backend/`, rodar `make eval MODEL=glm-5.3-flash,deepseek-v4.1-flash`. Gasta cota do OpenCode.
 - O baseline veio de uma única execução, e a nota varia. **Fazer:** rodar umas 3 vezes antes de comparar mudanças.
