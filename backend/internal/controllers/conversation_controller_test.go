@@ -298,3 +298,91 @@ func TestConversationController_Create_TimestampsBatemComGET(t *testing.T) {
 
 	assert.Equal(t, got["conversation"], created)
 }
+
+func usageJSON(in, out float64) map[string]any {
+	return map[string]any{"inputTokens": in, "outputTokens": out}
+}
+
+func TestConversationController_UsageEmTodasAsRotas(t *testing.T) {
+	db := testutil.DB(t)
+	require.NoError(t, db.Exec("LOCK TABLE conversations IN EXCLUSIVE MODE").Error)
+	require.NoError(t, db.Exec("DELETE FROM conversations").Error)
+	f := &fakeRunner{res: &agent.Result{Reply: "ok", ToolCalls: []agent.ToolCall{}, Usage: models.Usage{InputTokens: 3223, OutputTokens: 134}}}
+	app := convApp(db, f)
+
+	_, created := call(t, app, "POST", "/conversations", "")
+	assert.Equal(t, usageJSON(0, 0), created["usage"])
+	path := "/conversations/" + created["id"].(string)
+
+	_, posted := call(t, app, "POST", path+"/messages", `{"content":"oi"}`)
+	assert.Equal(t, usageJSON(3223, 134), posted["conversation"].(map[string]any)["usage"])
+	_, posted = call(t, app, "POST", path+"/messages", `{"content":"de novo"}`)
+	assert.Equal(t, usageJSON(6446, 268), posted["conversation"].(map[string]any)["usage"])
+
+	_, shown := call(t, app, "GET", path, "")
+	assert.Equal(t, usageJSON(6446, 268), shown["conversation"].(map[string]any)["usage"])
+	_, listed := call(t, app, "GET", "/conversations", "")
+	assert.Equal(t, usageJSON(6446, 268), listed["conversations"].([]any)[0].(map[string]any)["usage"])
+}
+
+func TestConversationController_SendMessage_502SomaUsoSemGravarMensagens(t *testing.T) {
+	db := testutil.DB(t)
+	id := newConv(t, db)
+	before, err := models.FindConversation(db, id)
+	require.NoError(t, err)
+	f := &fakeRunner{res: &agent.Result{Usage: models.Usage{InputTokens: 500, OutputTokens: 20}}, err: agent.ErrTooManyIterations}
+
+	status, body := call(t, convApp(db, f), "POST", "/conversations/"+id+"/messages", `{"content":"oi"}`)
+
+	assert.Equal(t, 502, status)
+	assert.Equal(t, "AI_ERROR", errCode(body))
+	assert.Zero(t, countMsgs(db, id))
+	got, err := models.FindConversation(db, id)
+	require.NoError(t, err)
+	assert.Equal(t, models.Usage{InputTokens: 500, OutputTokens: 20}, got.Usage)
+	assert.Equal(t, before.Title, got.Title)
+	assert.True(t, got.UpdatedAt.Equal(before.UpdatedAt))
+}
+
+type runFunc func() (*agent.Result, error)
+
+func (f runFunc) Run(context.Context, string, []agent.Message) (*agent.Result, error) { return f() }
+
+// O prazo da pergunta já estourou quando o 502 vai somar o uso.
+func TestConversationController_SendMessage_502SomaUsoComContextoCancelado(t *testing.T) {
+	db := testutil.DB(t)
+	id := newConv(t, db)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	h := &controllers.ConversationController{DB: db, Agent: runFunc(func() (*agent.Result, error) {
+		cancel()
+		return &agent.Result{Usage: models.Usage{InputTokens: 9, OutputTokens: 1}}, context.Canceled
+	})}
+	app := fiber.New()
+	app.Post("/conversations/:id/messages", func(c fiber.Ctx) error {
+		c.SetContext(ctx)
+		return h.SendMessage(c)
+	})
+
+	status, _ := call(t, app, "POST", "/conversations/"+id+"/messages", `{"content":"oi"}`)
+
+	assert.Equal(t, 502, status)
+	got, err := models.FindConversation(db, id)
+	require.NoError(t, err)
+	assert.Equal(t, models.Usage{InputTokens: 9, OutputTokens: 1}, got.Usage)
+}
+
+func TestConversationController_SendMessage_FalhaAoSomarUsoMantem502(t *testing.T) {
+	db := testutil.DB(t)
+	id := newConv(t, db)
+	f := runFunc(func() (*agent.Result, error) {
+		// a conversa some durante a pergunta: a soma do uso falha
+		require.NoError(t, models.DeleteConversation(db, id))
+		return &agent.Result{Usage: models.Usage{InputTokens: 1}}, errors.New("boom")
+	})
+
+	status, body := call(t, convApp(db, f), "POST", "/conversations/"+id+"/messages", `{"content":"oi"}`)
+
+	assert.Equal(t, 502, status)
+	assert.Equal(t, "AI_ERROR", errCode(body))
+}
