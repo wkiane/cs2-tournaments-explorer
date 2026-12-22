@@ -154,9 +154,9 @@ O backend chama um LLM (OpenCode, API compatível com OpenAI) que pode consultar
 - `updatedAt`: muda a cada mensagem nova.
 - `usage`: tokens gastos na conversa, somados desde a criação. Sempre presente, inteiros ≥ 0.
   - `inputTokens`: tudo que foi enviado ao modelo (prompt, histórico e resultados das ferramentas), em todas as chamadas de cada pergunta. `outputTokens`: tudo que o modelo gerou.
-  - Inclui perguntas que terminaram em `502`, com os tokens que o provedor chegou a informar.
+  - Inclui perguntas que terminaram em `AI_ERROR`, com os tokens que o provedor chegou a informar.
   - Não conta o que foi gasto antes deste campo existir: conversas antigas começam em `0`.
-  - Também não conta chamada cortada por timeout (o provedor não informa os tokens) nem pergunta cuja gravação falhou depois da resposta (500).
+  - Também não conta chamada cortada por timeout (o provedor não informa os tokens) nem pergunta cuja gravação falhou depois da resposta (`INTERNAL_ERROR`).
 
 `ChatMessage`:
 ```json
@@ -204,7 +204,7 @@ Respostas:
 
 ### POST /conversations/:id/messages
 
-Envia uma pergunta. O servidor carrega o histórico salvo, roda o agente e grava a pergunta e a resposta.
+Envia uma pergunta. O servidor carrega o histórico salvo, roda o agente, transmite a resposta aos poucos (SSE) e grava a pergunta e a resposta no fim.
 
 Request:
 ```json
@@ -212,18 +212,47 @@ Request:
 ```
 
 Respostas:
-- `201`: `{ "conversation": ConversationSummary, "messages": [ ChatMessage, ChatMessage ] }`
-  - `messages`: exatamente as duas mensagens criadas, a do `user` e a do `assistant`, nessa ordem.
-  - `conversation`: já com `title` e `updatedAt` atualizados.
+- `200` `Content-Type: text/event-stream`: a pergunta foi aceita. O resultado, inclusive erro do LLM, vem nos eventos abaixo.
 - `404` `CONVERSATION_NOT_FOUND`: id inexistente ou não é UUID
 - `422` `VALIDATION_ERROR`: `content` inválido
 - `503` `AI_UNAVAILABLE`: chave do LLM não configurada
-- `502` `AI_ERROR`: o LLM falhou, recusou a chave, devolveu resposta vazia ou estourou o limite de 5 iterações de ferramentas
 - `429` `RATE_LIMITED`: limite de perguntas atingido (ver "Rate limit"). Header `Retry-After`: segundos inteiros até liberar (≥ 1). `message` diz qual limite foi atingido, sem expor o IP.
 - `503` `RATE_LIMIT_UNAVAILABLE`: o Redis do rate limit não respondeu. A pergunta é bloqueada (fail-closed).
 
+Os erros 4xx/5xx acima vêm antes de o stream começar, em JSON, no formato de erro padrão.
+
+Eventos do stream: cada um é `event: <nome>`, uma linha `data: <JSON>` e uma linha em branco. Ordem: zero ou mais `tool`/`delta`, depois exatamente um `done` ou `error`, e o servidor encerra a conexão.
+
+- `tool`: o agente vai consultar uma ferramenta. O texto recebido em `delta` até aqui era rascunho: o front descarta.
+  ```
+  event: tool
+  data: {"name":"search_matches","input":{"event":"pgl-major-singapore-2026"}}
+  ```
+- `delta`: pedaço de texto da resposta, para juntar ao anterior.
+  ```
+  event: delta
+  data: {"text":"A final do "}
+  ```
+- `done`: tudo gravado. É a versão oficial: substitui o que foi montado com `tool` e `delta`.
+  ```
+  event: done
+  data: {"conversation": ConversationSummary, "messages": [ ChatMessage, ChatMessage ]}
+  ```
+  - `messages`: exatamente as duas mensagens criadas, a do `user` e a do `assistant`, nessa ordem.
+  - `conversation`: já com `title`, `updatedAt` e `usage` atualizados.
+- `error`: a pergunta falhou e nenhuma mensagem foi gravada. O front descarta o texto parcial. Mesmo formato do erro padrão.
+  ```
+  event: error
+  data: {"error":{"code":"AI_ERROR","message":"o assistente não conseguiu responder"}}
+  ```
+  - `AI_ERROR`: o LLM falhou, recusou a chave, devolveu resposta vazia, estourou o tempo ou o limite de 5 iterações de ferramentas
+  - `CONVERSATION_NOT_FOUND`: a conversa foi apagada durante a resposta
+  - `INTERNAL_ERROR`: a resposta chegou, mas não pôde ser gravada
+
+O cliente ignora eventos de nome desconhecido e linhas de comentário (começam com `:`). Conexão encerrada sem `done` nem `error` é falha de rede: a pergunta pode ter sido gravada.
+
 Rate limit:
-- Checado antes de qualquer outra coisa (antes de 404, 422 e de chamar o LLM). Toda requisição que passa na checagem conta, mesmo que depois falhe com 404/422/502.
+- Checado antes de qualquer outra coisa (antes de 404, 422 e de chamar o LLM). Toda requisição que passa na checagem conta, mesmo que depois falhe (404, 422 ou evento `error`).
 - Três janelas fixas, valores configuráveis no backend:
   - por IP (IPv6 agrupado por /64), por minuto: padrão 10 (janela = minuto UTC atual)
   - por IP, por dia: padrão 200 (janela = dia UTC atual)
@@ -233,10 +262,11 @@ Rate limit:
 - As outras rotas de `/conversations` não têm limite.
 
 Regras:
-- Se o LLM falhar (502/503), nem a pergunta nem a resposta são gravadas. No 502, só o `usage` da conversa é somado (`title` e `updatedAt` não mudam). O front mantém o texto para tentar de novo.
+- Se o LLM falhar, nem a pergunta nem a resposta são gravadas. No `AI_ERROR`, só o `usage` da conversa é somado (`title` e `updatedAt` não mudam). O front mantém o texto para tentar de novo.
 - O LLM recebe as últimas 20 mensagens salvas + a pergunta nova.
 - O id da conversa é usado como sessão no LLM (`x-opencode-session`).
-- Timeout total da requisição: 60s.
+- Timeout total da pergunta: 60s, contando o stream.
+- Se o cliente desconectar no meio, o servidor termina a pergunta e grava o resultado.
 - Mensagens de erro não expõem a chave nem o corpo da resposta do LLM.
 
 `POST /chat` (sem estado) foi removido; use os endpoints acima.
