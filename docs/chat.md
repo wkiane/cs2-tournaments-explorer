@@ -1,6 +1,6 @@
 # Chat com IA
 
-O chat responde em português sobre os dados de CS2 importados. O modelo consulta o Postgres por ferramentas de leitura e cita o que encontrou. Para subir o projeto, veja o [README](../README.md#como-rodar-na-sua-máquina).
+O chat responde em português sobre os dados de CS2 importados. O modelo consulta o Postgres por ferramentas de leitura e cita o que encontrou. Para subir o projeto, veja o [README](../README.md#como-rodar).
 
 ## Como usar
 
