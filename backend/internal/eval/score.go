@@ -9,7 +9,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/willa/claude_tempplate/backend/internal/agent"
+	"cs2-tournaments-explorer/internal/agent"
 )
 
 // Score é o avaliador: código puro e determinístico, a mesma resposta dá sempre a mesma nota.

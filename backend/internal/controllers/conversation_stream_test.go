@@ -17,10 +17,10 @@ import (
 	"github.com/stretchr/testify/require"
 	"gorm.io/gorm"
 
-	"github.com/willa/claude_tempplate/backend/internal/agent"
-	"github.com/willa/claude_tempplate/backend/internal/controllers"
-	"github.com/willa/claude_tempplate/backend/internal/models"
-	"github.com/willa/claude_tempplate/backend/internal/testutil"
+	"cs2-tournaments-explorer/internal/agent"
+	"cs2-tournaments-explorer/internal/controllers"
+	"cs2-tournaments-explorer/internal/models"
+	"cs2-tournaments-explorer/internal/testutil"
 )
 
 // Os testes daqui usam servidor de verdade: app.Test só entrega a resposta inteira, no fim.

@@ -12,7 +12,7 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/willa/claude_tempplate/backend/internal/agent"
+	"cs2-tournaments-explorer/internal/agent"
 )
 
 // Runner é o agente sob medição; o mesmo que a API usa.

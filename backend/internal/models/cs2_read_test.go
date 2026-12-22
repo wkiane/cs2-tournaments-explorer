@@ -7,8 +7,8 @@ import (
 	"github.com/stretchr/testify/require"
 	"gorm.io/gorm"
 
-	"github.com/willa/claude_tempplate/backend/internal/models"
-	"github.com/willa/claude_tempplate/backend/internal/testutil"
+	"cs2-tournaments-explorer/internal/models"
+	"cs2-tournaments-explorer/internal/testutil"
 )
 
 func TestFindEventBySlug(t *testing.T) {

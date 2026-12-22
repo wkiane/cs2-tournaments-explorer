@@ -17,12 +17,12 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/willa/claude_tempplate/backend/internal/agent"
-	"github.com/willa/claude_tempplate/backend/internal/controllers"
-	"github.com/willa/claude_tempplate/backend/internal/database"
-	"github.com/willa/claude_tempplate/backend/internal/middleware"
-	"github.com/willa/claude_tempplate/backend/internal/routes"
-	"github.com/willa/claude_tempplate/backend/internal/testutil"
+	"cs2-tournaments-explorer/internal/agent"
+	"cs2-tournaments-explorer/internal/controllers"
+	"cs2-tournaments-explorer/internal/database"
+	"cs2-tournaments-explorer/internal/middleware"
+	"cs2-tournaments-explorer/internal/routes"
+	"cs2-tournaments-explorer/internal/testutil"
 )
 
 const frontOrigin = "http://localhost:5173"

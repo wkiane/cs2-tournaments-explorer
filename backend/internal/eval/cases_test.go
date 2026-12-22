@@ -6,7 +6,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/willa/claude_tempplate/backend/internal/eval"
+	"cs2-tournaments-explorer/internal/eval"
 )
 
 func TestLoad_CasosVersionadosSaoValidos(t *testing.T) {

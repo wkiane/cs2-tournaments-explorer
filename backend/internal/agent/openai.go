@@ -9,7 +9,7 @@ import (
 	"github.com/openai/openai-go/v3"
 	"github.com/openai/openai-go/v3/option"
 
-	"github.com/willa/claude_tempplate/backend/internal/models"
+	"cs2-tournaments-explorer/internal/models"
 )
 
 type openAIClient struct {

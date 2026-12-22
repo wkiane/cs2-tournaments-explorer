@@ -15,11 +15,11 @@ import (
 	"github.com/stretchr/testify/require"
 	"gorm.io/gorm"
 
-	"github.com/willa/claude_tempplate/backend/internal/agent"
-	"github.com/willa/claude_tempplate/backend/internal/controllers"
-	"github.com/willa/claude_tempplate/backend/internal/middleware"
-	"github.com/willa/claude_tempplate/backend/internal/models"
-	"github.com/willa/claude_tempplate/backend/internal/testutil"
+	"cs2-tournaments-explorer/internal/agent"
+	"cs2-tournaments-explorer/internal/controllers"
+	"cs2-tournaments-explorer/internal/middleware"
+	"cs2-tournaments-explorer/internal/models"
+	"cs2-tournaments-explorer/internal/testutil"
 )
 
 const missingConv = "00000000-0000-4000-8000-000000000000"

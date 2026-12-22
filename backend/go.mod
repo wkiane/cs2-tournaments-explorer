@@ -1,4 +1,4 @@
-module github.com/willa/claude_tempplate/backend
+module cs2-tournaments-explorer
 
 go 1.27.4
 

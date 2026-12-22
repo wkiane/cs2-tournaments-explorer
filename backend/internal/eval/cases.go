@@ -10,7 +10,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/willa/claude_tempplate/backend/internal/agent"
+	"cs2-tournaments-explorer/internal/agent"
 )
 
 // Case é uma pergunta com gabarito: a resposta certa é conhecida antes de perguntar.

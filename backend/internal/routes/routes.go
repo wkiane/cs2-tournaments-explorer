@@ -9,8 +9,8 @@ import (
 	"github.com/gofiber/fiber/v3/middleware/recover"
 	"gorm.io/gorm"
 
-	"github.com/willa/claude_tempplate/backend/internal/controllers"
-	"github.com/willa/claude_tempplate/backend/internal/middleware"
+	"cs2-tournaments-explorer/internal/controllers"
+	"cs2-tournaments-explorer/internal/middleware"
 )
 
 type Deps struct {

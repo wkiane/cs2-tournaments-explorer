@@ -6,7 +6,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/willa/claude_tempplate/backend/internal/config"
+	"cs2-tournaments-explorer/internal/config"
 )
 
 func setEnv(t *testing.T, kv map[string]string) {

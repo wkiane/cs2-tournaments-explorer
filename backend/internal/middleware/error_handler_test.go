@@ -11,7 +11,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/willa/claude_tempplate/backend/internal/middleware"
+	"cs2-tournaments-explorer/internal/middleware"
 )
 
 func TestErrorHandler(t *testing.T) {

@@ -5,8 +5,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 
-	"github.com/willa/claude_tempplate/backend/internal/agent"
-	"github.com/willa/claude_tempplate/backend/internal/eval"
+	"cs2-tournaments-explorer/internal/agent"
+	"cs2-tournaments-explorer/internal/eval"
 )
 
 func TestScore_Fatos(t *testing.T) {

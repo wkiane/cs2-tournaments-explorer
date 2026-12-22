@@ -7,7 +7,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"gorm.io/gorm"
 
-	"github.com/willa/claude_tempplate/backend/internal/models"
+	"cs2-tournaments-explorer/internal/models"
 )
 
 // CS2 são os dados semeados por SeedCS2.

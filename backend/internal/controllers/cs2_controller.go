@@ -9,7 +9,7 @@ import (
 	"github.com/gofiber/fiber/v3"
 	"gorm.io/gorm"
 
-	"github.com/willa/claude_tempplate/backend/internal/models"
+	"cs2-tournaments-explorer/internal/models"
 )
 
 // CS2Controller serve os dados de CS2 já importados; nunca chama a Cito.
