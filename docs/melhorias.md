@@ -17,6 +17,7 @@ Pendências levantadas nas revisões das features de chat, conversas salvas e ra
 5. **Ferramenta de estatística agregada.** Vitórias e derrotas por equipe e evento, aproveitamento por mapa, mapas mais jogados.
    Motivo: as 4 falhas do baseline do `make eval` (`navi-campanha`, `furia-mapas-vencidos`, `navi-mirage`, `mapa-mais-jogado`) são de contagem. Hoje o agente tem que somar a partir de listas de partidas, e erra.
    Meta: rodar `make eval` antes e depois. Passar de 18/22 e ver a categoria `estatistica` (hoje 2/5) subir.
+   Eval pausado por enquanto. Este é o ponto de retomada.
 
 ## Antes do deploy
 
@@ -36,4 +37,6 @@ Achados não bloqueantes das revisões.
 - **Backend, `internal/agent/tools.go`:** se `PickTeamID` apontar para um time fora dos dois da partida, `pickedBy` sai `""` em vez de "decider". Dado inconsistente, e não há teste.
 - **Backend, `internal/middleware/rate_limit.go` (perto da linha 108):** quando o retorno do script Redis tem tamanho inesperado, o log sai "rate limit: <nil>". O 503 está certo; só o texto do log está ruim.
 - **Backend, avaliação (`make eval`):** o corretor compara texto, não entende a frase. Passa com negação ("não foi 3x1") e não converte número por extenso. Um LLM como juiz para as respostas de texto livre resolveria isso. Custo: mais uma chamada paga por caso.
+- **Backend, medir o `deepseek-v4.1-flash`:** ele é o `LLM_MODEL` do `.env` local hoje, mas o baseline foi medido só com o `glm-5.3-flash`. Em `backend/`, rodar: `make eval MODEL=glm-5.3-flash,deepseek-v4.1-flash`. Gasta cota do OpenCode.
+- **Backend, repetir o baseline:** o baseline veio de uma única execução, e a nota varia. Rodar umas 3 vezes antes de comparar mudanças.
 - **Backend, última iteração do agente:** vai sem `tools`. Alguns provedores exigem as definições quando o histórico tem tool calls. Não deu problema com o OpenCode, mas manter as tools com `tool_choice: "none"` seria mais portável. Mexe em `internal/agent/agent.go`.
