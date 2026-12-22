@@ -12,9 +12,7 @@ Pendências levantadas nas revisões das features de chat, conversas salvas e ra
 
 3. **Usar a chave do próprio usuário (BYOK).** Se o item 2 entrar, rever o rate limit: quem usa a própria chave provavelmente não deve contar no teto global de 1000/dia.
 
-4. **Renderizar markdown nas respostas.** Os modelos respondem com negrito, listas e tabelas, e hoje o front mostra texto puro.
-
-5. **Ferramenta de estatística agregada.** Vitórias e derrotas por equipe e evento, aproveitamento por mapa, mapas mais jogados.
+4. **Ferramenta de estatística agregada.** Vitórias e derrotas por equipe e evento, aproveitamento por mapa, mapas mais jogados.
    Motivo: as 4 falhas do baseline do `make eval` (`navi-campanha`, `furia-mapas-vencidos`, `navi-mirage`, `mapa-mais-jogado`) são de contagem. Hoje o agente tem que somar a partir de listas de partidas, e erra.
    Meta: rodar `make eval` antes e depois. Passar de 18/22 e ver a categoria `estatistica` (hoje 2/5) subir.
    Eval pausado por enquanto. Este é o ponto de retomada.
@@ -41,3 +39,8 @@ Achados não bloqueantes das revisões.
 - **Backend, medir o `deepseek-v4.1-flash`:** ele é o `LLM_MODEL` do `.env` local hoje, mas o baseline foi medido só com o `glm-5.3-flash`. Em `backend/`, rodar: `make eval MODEL=glm-5.3-flash,deepseek-v4.1-flash`. Gasta cota do OpenCode.
 - **Backend, repetir o baseline:** o baseline veio de uma única execução, e a nota varia. Rodar umas 3 vezes antes de comparar mudanças.
 - **Backend, última iteração do agente:** vai sem `tools`. Alguns provedores exigem as definições quando o histórico tem tool calls. Não deu problema com o OpenCode, mas manter as tools com `tool_choice: "none"` seria mais portável. Mexe em `internal/agent/agent.go`.
+- **Frontend, links (`MarkdownLink.tsx`):** só `http:`, `https:` e `mailto:` devem ser clicáveis. Hoje `[HLTV](www.hltv.org)` abre uma página errada do próprio app. Mostrar o destino com `title={href}`, porque o texto do link pode esconder o endereço.
+- **Frontend, erro de renderização (`Markdown.tsx`):** lista aninhada milhares de níveis deixa a página em branco. Um error boundary deveria mostrar o texto puro.
+- **Frontend, acessibilidade:** tabela e código curtos viram parada de Tab sem precisar. Usar `tabIndex` só quando houver rolagem. Notas de rodapé repetem ids entre mensagens. Usar `clobberPrefix` por mensagem.
+- **Frontend, texto do markdown:** `2*1 e 3*0` vira itálico. "2026. Foi" vira lista numerada. `<br>` sozinho na linha faz as quebras seguintes sumirem. Imagem sem texto alternativo some.
+- **Frontend, desempenho:** as respostas são reprocessadas a cada segundo na contagem do 429. Usar `React.memo` na mensagem. O bundle JS foi de 89 kB para 139 kB gzip. Dá para carregar o markdown só ao abrir o chat (import dinâmico).
