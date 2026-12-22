@@ -269,7 +269,8 @@ FALHA navi-campanha   6.1s
 - **OK**: a resposta passou no gabarito.
 - **FALHA**: o modelo respondeu, mas errou. Ou não deu resposta final (vazia, ou passou do limite de 5 rodadas de ferramentas).
 - **ERRO**: a chamada falhou (rede, cota, timeout de 60 s). O modelo nem respondeu.
-**FERRAMENTA** não é um status por linha. É uma coluna da tabela final (`ferramenta`, por modelo). Ela conta só os casos com `tools` em que o modelo deu resposta final, e mostra quantos usaram uma das ferramentas esperadas. Por isso o baseline tem 17 e não 18: `mapa-mais-jogado` terminou com resposta vazia, então não entrou na conta.
+
+**FERRAMENTA** não é um status por linha. É uma coluna da tabela final (`FERRAMENTA`, por modelo). Ela conta só os casos com `tools` em que o modelo deu resposta final, e mostra quantos usaram uma das ferramentas esperadas. Por isso o baseline tem 17 e não 18: `mapa-mais-jogado` terminou com resposta vazia, então não entrou na conta.
 
 No fim sai uma tabela com acertos, ferramenta, erros, tempo médio e tokens. Depois, uma tabela por categoria.
 
