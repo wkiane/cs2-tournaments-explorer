@@ -41,6 +41,10 @@ func Run(ctx context.Context, r Runner, cases []Case, timeout time.Duration, out
 		res, err := ask(ctx, r, c, timeout)
 		took := time.Since(start)
 		elapsed += took
+		if res != nil { // o erro também gasta tokens
+			s.InputTokens += res.Usage.InputTokens
+			s.OutputTokens += res.Usage.OutputTokens
+		}
 		cat := s.Categories[c.Category]
 		cat.Total++
 		line := func(status string) { fmt.Fprintf(out, "%-5s %-26s %s\n", status, c.ID, seconds(took)) }
