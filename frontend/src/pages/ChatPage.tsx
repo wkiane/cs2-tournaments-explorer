@@ -9,6 +9,7 @@ import UsageLine from '../components/UsageLine';
 import { useChatTurns } from '../hooks/useChatTurns';
 import { useFollowBottom } from '../hooks/useFollowBottom';
 import { useResource } from '../hooks/useResource';
+import { plainText } from '../utils/plainText';
 import { waitText } from '../utils/waitText';
 import { ApiError } from '../services/api';
 import { deleteConversation, getConversation, listConversations } from '../services/chatService';
@@ -25,15 +26,22 @@ export default function ChatPage() {
   const [reload, setReload] = useState(0);
   const [panelOpen, setPanelOpen] = useState(false);
   const here = id ?? null;
-  const idRef = useRef(here);
+  const idRef = useRef<string | null | undefined>(here);
   useEffect(() => {
     idRef.current = here;
+    // Desmontada (saiu do chat): o `done` de uma conversa nova não puxa o usuário de volta.
+    return () => {
+      idRef.current = undefined;
+    };
   }, [here]);
-  const { turn, sent, said, left, send: ask, forget } = useChatTurns(here);
+  const { turn, sent, said, left, send: ask, forget } = useChatTurns(here, (c) =>
+    setList((l) => ({ ...l, items: l.items.map((x) => (x.id === c.id ? c : x)) })),
+  );
   const blocked = left > 0;
   const busy = !!turn && !turn.failed;
   const failed = turn?.failed;
-  const follow = useFollowBottom(!!turn || (!!here && said?.key === here)); // inclui o aviso de erro
+  const answer = said && said.key === here ? said : null;
+  const follow = useFollowBottom(here, turn, answer);
 
   useEffect(() => {
     let live = true;
@@ -149,7 +157,7 @@ export default function ChatPage() {
 
               {/* Sempre montado: o leitor de tela ouve a espera e a resposta final uma vez, não cada pedaço. */}
               <p role="status" className={busy && !turn.draft ? 'text-mist motion-safe:animate-pulse' : 'sr-only'}>
-                {busy ? 'Consultando os dados…' : said && said.key === here && `Resposta: ${said.text}`}
+                {busy ? 'Consultando os dados…' : answer && `Resposta: ${plainText(answer.text)}`}
               </p>
               {failed && (
                 <div role="alert" className="flex flex-col gap-3 border border-red-400/50 p-4 text-red-300">

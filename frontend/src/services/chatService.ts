@@ -1,5 +1,5 @@
 import type { ConversationDetail, ConversationSummary, SendMessageResponse, ToolCall } from '../types/chat';
-import { ApiError, fetchOk, request } from './api';
+import { ApiError, fetchOk, request, StreamError } from './api';
 import { readSSE } from './sse';
 
 export const MAX_CHARS = 2000;
@@ -39,7 +39,7 @@ export async function sendMessage(id: string, content: string, { onTool, onDelta
       else if (event === 'done') return JSON.parse(data) as SendMessageResponse;
       else if (event === 'error') {
         const { error } = JSON.parse(data) as { error: { code: string; message: string } };
-        throw new ApiError(STREAM_STATUS[error.code] ?? 500, error.code, error.message);
+        throw new StreamError(STREAM_STATUS[error.code] ?? 500, error.code, error.message);
       }
     }
   } catch (e) {

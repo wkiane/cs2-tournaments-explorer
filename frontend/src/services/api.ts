@@ -14,6 +14,9 @@ export class ApiError extends Error {
   }
 }
 
+/** Erro vindo do evento `error` do stream (a pergunta já tinha sido aceita). */
+export class StreamError extends ApiError {}
+
 type ErrorBody = { error?: { code?: string; message?: string } };
 
 /** Cliente base. Lança ApiError para respostas não-ok; erros de rede propagam como TypeError. */
