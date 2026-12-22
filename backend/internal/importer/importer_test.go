@@ -56,41 +56,43 @@ func TestImportEvent_GravaTudo(t *testing.T) {
 	api := &fakeAPI{}
 	imp := &importer.Importer{DB: db, API: api}
 
-	st, err := imp.ImportEvent(context.Background(), "pgl-major-singapore-2026")
+	st, err := imp.ImportEvent(context.Background(), "copa-aurora-lisboa-2031")
 
 	require.NoError(t, err)
 	assert.Equal(t, importer.Stats{Fetched: 2, Events: 1, Teams: 7, Matches: 3, Maps: 8}, st)
 	assert.Equal(t, []string{
-		"/cs2/events/pgl-major-singapore-2026/matches?limit=200",
-		"/cs2/events/pgl-major-singapore-2026/participants?limit=250",
+		"/cs2/events/copa-aurora-lisboa-2031/matches?limit=200",
+		"/cs2/events/copa-aurora-lisboa-2031/participants?limit=250",
 	}, api.paths)
 	assert.EqualValues(t, 7, rows(t, db, "teams"))
 	assert.EqualValues(t, 2, rows(t, db, "event_teams"))
 	assert.EqualValues(t, 2, rows(t, db, "api_raw"))
 
 	var m models.Match
-	require.NoError(t, db.Where("external_id = ?", "cs2-match-2400757").First(&m).Error)
-	nemiga, err := models.FindTeamByExternalID(db, "cs2-team-7969")
+	require.NoError(t, db.Where("external_id = ?", "cs2-match-900101").First(&m).Error)
+	lobos, err := models.FindTeamByExternalID(db, "cs2-team-90012")
 	require.NoError(t, err)
-	assert.Equal(t, nemiga.ID, *m.WinnerTeamID)
-	assert.Equal(t, "Swiss round 1", m.StageName)
+	assert.Equal(t, lobos.ID, *m.WinnerTeamID)
+	assert.Equal(t, "Fase de grupos 2", m.StageName)
 	assert.Equal(t, 3, m.BestOf)
 	assert.Equal(t, 1, m.Team1Score)
 	assert.Equal(t, 2, m.Team2Score)
 
 	var mm models.MatchMap
-	require.NoError(t, db.Where("external_id = ?", "cs2-match-2400757-map-1").First(&mm).Error)
-	assert.Equal(t, "Inferno", mm.MapName)
-	assert.Equal(t, 13, mm.Team1Score)
-	assert.Equal(t, nemiga.ID, *mm.PickTeamID)
+	require.NoError(t, db.Where("external_id = ?", "cs2-match-900101-map-1").First(&mm).Error)
+	assert.Equal(t, "Anubis", mm.MapName)
+	assert.Equal(t, 9, mm.Team1Score)
+	yaks, err := models.FindTeamByExternalID(db, "cs2-team-90011")
+	require.NoError(t, err)
+	assert.Equal(t, yaks.ID, *mm.PickTeamID)
 
 	var et models.EventTeam
-	furia, err := models.FindTeamByExternalID(db, "cs2-team-8297")
+	campeao, err := models.FindTeamByExternalID(db, "cs2-team-90017")
 	require.NoError(t, err)
-	require.NoError(t, db.Where("team_id = ?", furia.ID).First(&et).Error)
+	require.NoError(t, db.Where("team_id = ?", campeao.ID).First(&et).Error)
 	assert.Equal(t, 1, *et.PlacementFrom)
 	assert.Equal(t, "1st", et.PlacementLabel)
-	assert.EqualValues(t, 500000, et.Prize)
+	assert.EqualValues(t, 150000, et.Prize)
 }
 
 func TestImportEvent_Idempotente(t *testing.T) {
@@ -151,7 +153,7 @@ func TestImportEvent_MapaNaoJogadoPulado(t *testing.T) {
 	require.NoError(t, err)
 
 	var n int64
-	require.NoError(t, db.Table("match_maps").Where("external_id = ?", "cs2-match-2400759-map-3").Count(&n).Error)
+	require.NoError(t, db.Table("match_maps").Where("external_id = ?", "cs2-match-900103-map-3").Count(&n).Error)
 	assert.Zero(t, n)
 }
 
