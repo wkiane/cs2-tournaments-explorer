@@ -29,7 +29,8 @@ Pendências levantadas nas revisões das features de chat, conversas salvas e ra
 
 Achados não bloqueantes das revisões.
 
-- **Frontend, `ChatPage.tsx`:** o estado `pending` é único (linha 45). Se o usuário enviar em duas conversas ao mesmo tempo, o "Consultando…" de uma some antes da hora. As respostas vão para a conversa certa.
+- **Frontend, `ChatPage.tsx`:** os estados `pending` e `local` guardam uma conversa só. Com dois envios ao mesmo tempo em conversas diferentes, o "Consultando…" de uma some antes da hora. Se a resposta da primeira conversa chegar por último, ela sobrescreve `local`, e a segunda mostra mensagens e total antigos até recarregar. Correção: guardar `pending` e `local` por id (um mapa por conversa).
+- **Frontend, `ChatPage.tsx`:** depois de um 502, buscar a conversa de novo, para o total na tela bater com o servidor na hora. Hoje o gasto da pergunta que falhou só aparece na próxima resposta ou ao recarregar.
 - **Frontend, testes:** falta o teste do caso "não navegar para a conversa recém-criada quando o usuário já saiu da tela de origem".
 - **Frontend, conversa vazia:** a conversa recém-criada fica vazia se o envio falhar por rede ou timeout, porque só é apagada em 429/5xx.
 - **Frontend, interval do 429:** a contagem continua rodando depois de zerar, até o próximo envio. Custo desprezível.
