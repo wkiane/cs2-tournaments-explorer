@@ -426,4 +426,64 @@ describe('ChatPage', () => {
       vi.useRealTimers();
     }
   });
+
+  const box = () => screen.getByLabelText('Sua pergunta');
+
+  it('rascunho da tela nova não vaza para outra conversa e é enviado em uma conversa nova', async () => {
+    const calls = control();
+    newChat();
+    await userEvent.type(box(), 'quais mapas?');
+    await go(/Conversa b/);
+    await waitFor(() => expect(box()).toBeEnabled());
+    expect(box()).toHaveValue('');
+    await go(/Nova conversa/);
+    expect(box()).toHaveValue('quais mapas?');
+    await userEvent.type(box(), '{Enter}');
+    expect(svc.sendMessage).toHaveBeenCalledTimes(1);
+    expect(svc.sendMessage).toHaveBeenCalledWith('n', 'quais mapas?', expect.anything());
+
+    // A tela nova vira /chat/n: o texto enviado não reaparece em nenhuma das duas.
+    await act(async () => calls.n.done('Mirage e Nuke'));
+    expect(screen.getByText('Mirage e Nuke')).toBeInTheDocument();
+    expect(box()).toHaveValue('');
+    await go(/Nova conversa/);
+    expect(box()).toHaveValue('');
+  });
+
+  it('cada conversa tem o seu rascunho e enviar limpa só o dela', async () => {
+    control();
+    setup();
+    await waitFor(() => expect(box()).toBeEnabled());
+    await userEvent.type(box(), 'rascunho de A');
+    await go(/Conversa b/);
+    await waitFor(() => expect(box()).toBeEnabled());
+    expect(box()).toHaveValue('');
+    await userEvent.type(box(), 'rascunho de B');
+    await go(/Conversa a/);
+    await waitFor(() => expect(box()).toHaveValue('rascunho de A'));
+    await userEvent.type(box(), '{Enter}');
+    expect(box()).toHaveValue('');
+    await go(/Conversa b/);
+    await waitFor(() => expect(box()).toHaveValue('rascunho de B'));
+  });
+
+  it('apagar a conversa descarta o rascunho dela', async () => {
+    vi.mocked(svc.deleteConversation).mockResolvedValue(undefined);
+    render(
+      <MemoryRouter initialEntries={['/chat/a']}>
+        <Link to="/chat/a">url de a</Link>
+        <Routes>
+          <Route path="/chat/:id?" element={<ChatPage />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    await waitFor(() => expect(box()).toBeEnabled());
+    await userEvent.type(box(), 'vai sumir');
+    await userEvent.click(await screen.findByRole('button', { name: 'Apagar conversa Conversa a' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Apagar' }));
+    await waitFor(() => expect(screen.queryByRole('link', { name: /Conversa a/ })).not.toBeInTheDocument());
+    await go(/url de a/);
+    await waitFor(() => expect(box()).toBeEnabled());
+    expect(box()).toHaveValue('');
+  });
 });

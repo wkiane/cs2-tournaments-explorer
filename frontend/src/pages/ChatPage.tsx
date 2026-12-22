@@ -26,6 +26,10 @@ export default function ChatPage() {
   const [reload, setReload] = useState(0);
   const [panelOpen, setPanelOpen] = useState(false);
   const here = id ?? null;
+  // Texto não enviado, por conversa ('' = tela nova). Fica aqui porque o ChatInput sai da tela em erro ou 404.
+  const [drafts, setDrafts] = useState<Record<string, string>>({});
+  const draftKey = id ?? '';
+  const setDraft = (text: string) => setDrafts((d) => ({ ...d, [draftKey]: text }));
   const idRef = useRef<string | null | undefined>(here);
   useEffect(() => {
     idRef.current = here;
@@ -77,6 +81,7 @@ export default function ChatPage() {
       if (!(e instanceof ApiError && e.status === 404)) throw e;
     }
     forget(target);
+    setDrafts((d) => ({ ...d, [target]: '' }));
     setList((l) => ({ ...l, items: l.items.filter((c) => c.id !== target) }));
     if (target === id) navigate('/chat');
   };
@@ -181,7 +186,7 @@ export default function ChatPage() {
                 </div>
               )}
 
-              <ChatInput disabled={busy || loading || blocked} onSend={send} />
+              <ChatInput text={drafts[draftKey] ?? ''} onChange={setDraft} disabled={busy || loading || blocked} onSend={send} />
             </>
           )}
         </div>
