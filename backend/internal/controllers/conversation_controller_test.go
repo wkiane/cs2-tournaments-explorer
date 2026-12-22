@@ -112,7 +112,7 @@ func TestConversationController_Index_Vazio(t *testing.T) {
 func TestConversationController_Show(t *testing.T) {
 	db := testutil.DB(t)
 	id := newConv(t, db)
-	_, _, err := models.AddExchange(db, id, "oi", "olá", `[{"name":"list_events","input":{}}]`)
+	_, _, err := models.AddExchange(db, id, "oi", "olá", `[{"name":"list_events","input":{}}]`, models.Usage{})
 	require.NoError(t, err)
 
 	status, body := call(t, convApp(db, nil), "GET", "/conversations/"+id, "")
@@ -181,7 +181,7 @@ func TestConversationController_SendMessage_EnviaHistoricoDas20Ultimas(t *testin
 	db := testutil.DB(t)
 	id := newConv(t, db)
 	for range 11 {
-		_, _, err := models.AddExchange(db, id, "q", "r", "[]")
+		_, _, err := models.AddExchange(db, id, "q", "r", "[]", models.Usage{})
 		require.NoError(t, err)
 	}
 	f := &fakeRunner{res: &agent.Result{Reply: "ok", ToolCalls: []agent.ToolCall{}}}

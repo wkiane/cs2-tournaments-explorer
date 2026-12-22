@@ -149,7 +149,7 @@ func (h *ConversationController) SendMessage(c fiber.Ctx) error {
 		toolCalls = []byte("[]")
 	}
 
-	cv, msgs, err := models.AddExchange(db, cv.ID, content, res.Reply, string(toolCalls))
+	cv, msgs, err := models.AddExchange(db, cv.ID, content, res.Reply, string(toolCalls), models.Usage{})
 	if done, err := conversationNotFound(c, err); done {
 		return err
 	}
