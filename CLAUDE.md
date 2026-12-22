@@ -19,7 +19,7 @@ Fluxo: contrato → implementar → revisar → merge → documentar → revisar
 
 - Backend: Go + Fiber, MVC, TDD (teste antes da feature). Testes obrigatórios em models e controllers.
 - Frontend: React + TypeScript + Tailwind. Um componente por arquivo, chamadas de API só em `services/`, context + reducer só quando props não bastam.
-- Postgres: container `6bb186599caa` (5432). Banco = nome da pasta raiz com `_` no lugar de `-` (`hltv_rag`), testes em `hltv_rag_test`.
+- Postgres: container `6bb186599caa` (5432). Banco `hltv_rag`, testes em `hltv_rag_test` (nomes fixos, não seguem o nome da pasta).
 - Redis (filas): container `ad6df7a21933` (6379). Chaves e filas com prefixo `hltv_rag`.
 - Credenciais em `backend/.env` (fora do git). `.worktreeinclude` copia o `.env` para cada worktree.
 
@@ -34,3 +34,5 @@ Fluxo: contrato → implementar → revisar → merge → documentar → revisar
 - Cada agente só edita a própria pasta.
 - Mudanças de API passam primeiro pelo contrato.
 - Commits no formato `<area>: <resumo>` (ex: `backend: rota de login`).
+- Commits e PRs sem atribuição a IA: nada de `Co-Authored-By: Claude` nem "Generated with". Vale para todos os agentes, mesmo que a ferramenta sugira.
+- Não mude o e-mail do git do repositório: ele usa o endereço privado do GitHub.
