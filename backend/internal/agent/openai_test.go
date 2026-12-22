@@ -4,7 +4,6 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
-	"sync"
 	"testing"
 
 	"github.com/openai/openai-go/v3"
@@ -12,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/willa/claude_tempplate/backend/internal/agent"
+	"github.com/willa/claude_tempplate/backend/internal/models"
 )
 
 func TestNewOpenAI_EnviaHeadersEModelo(t *testing.T) {
@@ -24,7 +24,7 @@ func TestNewOpenAI_EnviaHeadersEModelo(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	msg, err := agent.NewOpenAI(srv.URL+"/v1", "segredo", "m").
+	msg, _, err := agent.NewOpenAI(srv.URL+"/v1", "segredo", "m").
 		Chat(context.Background(), "sess-9", []openai.ChatCompletionMessageParamUnion{openai.UserMessage("x")}, nil)
 
 	require.NoError(t, err)
@@ -42,30 +42,30 @@ func TestNewOpenAI_ErroDoProvedorNaoVazaCorpoNemChave(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	_, err := agent.NewOpenAI(srv.URL, "segredo", "m").Chat(context.Background(), "s", nil, nil)
+	_, _, err := agent.NewOpenAI(srv.URL, "segredo", "m").Chat(context.Background(), "s", nil, nil)
 
 	require.Error(t, err)
 	assert.NotContains(t, err.Error(), "segredo")
 }
 
-func TestNewOpenAI_AcumulaTokensComChamadasConcorrentes(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(`{"choices":[{"message":{"role":"assistant","content":"oi"}}],"usage":{"prompt_tokens":10,"completion_tokens":3,"total_tokens":13}}`))
-	}))
-	defer srv.Close()
-	llm := agent.NewOpenAI(srv.URL, "k", "m")
-	var wg sync.WaitGroup
-	for range 5 {
-		wg.Go(func() {
-			_, err := llm.Chat(context.Background(), "s", nil, nil)
-			assert.NoError(t, err)
+func TestNewOpenAI_DevolveOUsoDeCadaChamada(t *testing.T) {
+	const usage = `"usage":{"prompt_tokens":10,"completion_tokens":3,"total_tokens":13}`
+	for name, body := range map[string]string{
+		"com resposta": `{"choices":[{"message":{"role":"assistant","content":"oi"}}],` + usage + `}`,
+		"sem choices":  `{"choices":[],` + usage + `}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				_, _ = w.Write([]byte(body))
+			}))
+			defer srv.Close()
+			llm := agent.NewOpenAI(srv.URL, "k", "m")
+
+			for range 2 { // não acumula no cliente
+				_, got, _ := llm.Chat(context.Background(), "s", nil, nil)
+				assert.Equal(t, models.Usage{InputTokens: 10, OutputTokens: 3}, got)
+			}
 		})
 	}
-	wg.Wait()
-
-	in, out := llm.(agent.UsageReporter).Usage()
-
-	assert.Equal(t, int64(50), in)
-	assert.Equal(t, int64(15), out)
 }

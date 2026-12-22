@@ -84,7 +84,7 @@ func TestAddExchange_GravaParEAtualizaTitulo(t *testing.T) {
 	db := testutil.DB(t)
 	c, _ := models.CreateConversation(db)
 
-	got, msgs, err := models.AddExchange(db, c.ID, "Quanto foi a final?", "3x1", `[{"name":"list_events","input":{}}]`)
+	got, msgs, err := models.AddExchange(db, c.ID, "Quanto foi a final?", "3x1", `[{"name":"list_events","input":{}}]`, models.Usage{})
 
 	require.NoError(t, err)
 	assert.Equal(t, "Quanto foi a final?", got.Title)
@@ -98,7 +98,7 @@ func TestAddExchange_GravaParEAtualizaTitulo(t *testing.T) {
 	assert.Less(t, msgs[0].ID, msgs[1].ID)
 
 	// segunda pergunta não muda o título
-	got, _, err = models.AddExchange(db, c.ID, "outra", "ok", "[]")
+	got, _, err = models.AddExchange(db, c.ID, "outra", "ok", "[]", models.Usage{})
 	require.NoError(t, err)
 	assert.Equal(t, "Quanto foi a final?", got.Title)
 }
@@ -108,13 +108,13 @@ func TestAddExchange_TituloCortaEm60Runas(t *testing.T) {
 	c, _ := models.CreateConversation(db)
 	q := strings.Repeat("é", 61)
 
-	got, _, err := models.AddExchange(db, c.ID, q, "r", "[]")
+	got, _, err := models.AddExchange(db, c.ID, q, "r", "[]", models.Usage{})
 
 	require.NoError(t, err)
 	assert.Equal(t, strings.Repeat("é", 60)+"…", got.Title)
 
 	c2, _ := models.CreateConversation(db)
-	got, _, err = models.AddExchange(db, c2.ID, strings.Repeat("é", 60), "r", "[]")
+	got, _, err = models.AddExchange(db, c2.ID, strings.Repeat("é", 60), "r", "[]", models.Usage{})
 	require.NoError(t, err)
 	assert.Equal(t, strings.Repeat("é", 60), got.Title)
 }
@@ -125,7 +125,7 @@ func TestAddExchange_AtualizaUpdatedAt(t *testing.T) {
 	past := time.Date(2020, 1, 1, 0, 0, 0, 0, time.UTC)
 	require.NoError(t, db.Model(c).Update("updated_at", past).Error)
 
-	got, _, err := models.AddExchange(db, c.ID, "q", "r", "[]")
+	got, _, err := models.AddExchange(db, c.ID, "q", "r", "[]", models.Usage{})
 
 	require.NoError(t, err)
 	assert.True(t, got.UpdatedAt.After(past))
@@ -134,7 +134,7 @@ func TestAddExchange_AtualizaUpdatedAt(t *testing.T) {
 func TestAddExchange_NaoEncontrado(t *testing.T) {
 	db := testutil.DB(t)
 
-	_, _, err := models.AddExchange(db, missingID, "q", "r", "[]")
+	_, _, err := models.AddExchange(db, missingID, "q", "r", "[]", models.Usage{})
 
 	assert.ErrorIs(t, err, gorm.ErrRecordNotFound)
 }
@@ -142,9 +142,9 @@ func TestAddExchange_NaoEncontrado(t *testing.T) {
 func TestConversationMessages_OrdemAsc(t *testing.T) {
 	db := testutil.DB(t)
 	c, _ := models.CreateConversation(db)
-	_, _, err := models.AddExchange(db, c.ID, "q1", "r1", "[]")
+	_, _, err := models.AddExchange(db, c.ID, "q1", "r1", "[]", models.Usage{})
 	require.NoError(t, err)
-	_, _, err = models.AddExchange(db, c.ID, "q2", "r2", "[]")
+	_, _, err = models.AddExchange(db, c.ID, "q2", "r2", "[]", models.Usage{})
 	require.NoError(t, err)
 
 	msgs, err := models.ConversationMessages(db, c.ID, 0)
@@ -161,7 +161,7 @@ func TestConversationMessages_UltimasN(t *testing.T) {
 	db := testutil.DB(t)
 	c, _ := models.CreateConversation(db)
 	for _, q := range []string{"q1", "q2", "q3"} {
-		_, _, err := models.AddExchange(db, c.ID, q, "r", "[]")
+		_, _, err := models.AddExchange(db, c.ID, q, "r", "[]", models.Usage{})
 		require.NoError(t, err)
 	}
 
@@ -189,7 +189,7 @@ func TestConversationMessages_Vazia(t *testing.T) {
 func TestDeleteConversation_ApagaMensagensEmCascata(t *testing.T) {
 	db := testutil.DB(t)
 	c, _ := models.CreateConversation(db)
-	_, _, err := models.AddExchange(db, c.ID, "q", "r", "[]")
+	_, _, err := models.AddExchange(db, c.ID, "q", "r", "[]", models.Usage{})
 	require.NoError(t, err)
 
 	require.NoError(t, models.DeleteConversation(db, c.ID))
@@ -225,7 +225,7 @@ func TestAddExchange_ConcorrenteMantemTituloDaPrimeira(t *testing.T) {
 			wg.Add(1)
 			go func() {
 				defer wg.Done()
-				_, _, err := models.AddExchange(db, c.ID, q, "r", "[]")
+				_, _, err := models.AddExchange(db, c.ID, q, "r", "[]", models.Usage{})
 				assert.NoError(t, err)
 			}()
 		}
@@ -243,7 +243,7 @@ func TestAddExchange_TimestampsIguaisAoBanco(t *testing.T) {
 	db := testutil.DB(t)
 	c, _ := models.CreateConversation(db)
 
-	got, msgs, err := models.AddExchange(db, c.ID, "q", "r", "[]")
+	got, msgs, err := models.AddExchange(db, c.ID, "q", "r", "[]", models.Usage{})
 	require.NoError(t, err)
 
 	stored, err := models.FindConversation(db, c.ID)
@@ -265,4 +265,73 @@ func TestCreateConversation_TimestampsIguaisAoBanco(t *testing.T) {
 	require.NoError(t, err)
 	assert.True(t, stored.CreatedAt.Equal(c.CreatedAt))
 	assert.True(t, stored.UpdatedAt.Equal(c.UpdatedAt))
+}
+
+func TestAddExchange_SomaTokensEmVariasTrocas(t *testing.T) {
+	db := testutil.DB(t)
+	c, err := models.CreateConversation(db)
+	require.NoError(t, err)
+	assert.Equal(t, models.Usage{}, c.Usage)
+
+	got, _, err := models.AddExchange(db, c.ID, "q1", "r1", "[]", models.Usage{InputTokens: 100, OutputTokens: 10})
+	require.NoError(t, err)
+	assert.Equal(t, models.Usage{InputTokens: 100, OutputTokens: 10}, got.Usage)
+	got, _, err = models.AddExchange(db, c.ID, "q2", "r2", "[]", models.Usage{InputTokens: 50, OutputTokens: 5})
+	require.NoError(t, err)
+	assert.Equal(t, models.Usage{InputTokens: 150, OutputTokens: 15}, got.Usage)
+
+	stored, err := models.FindConversation(db, c.ID)
+	require.NoError(t, err)
+	assert.Equal(t, got.Usage, stored.Usage)
+}
+
+func TestAddUsage_SomaSemMudarTituloNemUpdatedAt(t *testing.T) {
+	db := testutil.DB(t)
+	c, err := models.CreateConversation(db)
+	require.NoError(t, err)
+	past := time.Date(2020, 1, 1, 0, 0, 0, 0, time.UTC)
+	require.NoError(t, db.Model(c).UpdateColumn("updated_at", past).Error)
+
+	require.NoError(t, models.AddUsage(db, c.ID, models.Usage{InputTokens: 7, OutputTokens: 2}))
+	require.NoError(t, models.AddUsage(db, c.ID, models.Usage{InputTokens: 3, OutputTokens: 1}))
+
+	got, err := models.FindConversation(db, c.ID)
+	require.NoError(t, err)
+	assert.Equal(t, models.Usage{InputTokens: 10, OutputTokens: 3}, got.Usage)
+	assert.Equal(t, "Nova conversa", got.Title)
+	assert.True(t, got.UpdatedAt.Equal(past))
+}
+
+func TestAddUsage_NaoEncontrado(t *testing.T) {
+	db := testutil.DB(t)
+
+	for _, id := range []string{missingID, "abc"} {
+		assert.ErrorIs(t, models.AddUsage(db, id, models.Usage{InputTokens: 1}), gorm.ErrRecordNotFound, id)
+	}
+}
+
+func TestAddUsage_ConcorrenteNaoPerdeSoma(t *testing.T) {
+	url := os.Getenv("TEST_DATABASE_URL")
+	require.NotEmpty(t, url)
+	db, err := gorm.Open(postgres.Open(url), &gorm.Config{}) // conexão real, com commit
+	require.NoError(t, err)
+	c, err := models.CreateConversation(db)
+	require.NoError(t, err)
+	t.Cleanup(func() { db.Exec("DELETE FROM conversations WHERE id = ?", c.ID) })
+
+	var wg sync.WaitGroup
+	for range 10 {
+		wg.Go(func() {
+			assert.NoError(t, models.AddUsage(db, c.ID, models.Usage{InputTokens: 2, OutputTokens: 1}))
+		})
+		wg.Go(func() {
+			_, _, err := models.AddExchange(db, c.ID, "q", "r", "[]", models.Usage{InputTokens: 2, OutputTokens: 1})
+			assert.NoError(t, err)
+		})
+	}
+	wg.Wait()
+
+	got, err := models.FindConversation(db, c.ID)
+	require.NoError(t, err)
+	assert.Equal(t, models.Usage{InputTokens: 40, OutputTokens: 20}, got.Usage)
 }

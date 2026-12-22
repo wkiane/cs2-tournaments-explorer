@@ -15,13 +15,15 @@ import (
 
 	"github.com/willa/claude_tempplate/backend/internal/agent"
 	"github.com/willa/claude_tempplate/backend/internal/eval"
+	"github.com/willa/claude_tempplate/backend/internal/models"
 	"github.com/willa/claude_tempplate/backend/internal/testutil"
 )
 
 // fakeLLM troca o modelo real: o teste não gasta cota e o resultado é sempre o mesmo.
 type fakeLLM struct{ sessions []string }
 
-func (f *fakeLLM) Chat(ctx context.Context, session string, msgs []openai.ChatCompletionMessageParamUnion, _ []openai.ChatCompletionToolUnionParam) (*openai.ChatCompletionMessage, error) {
+func (f *fakeLLM) Chat(ctx context.Context, session string, msgs []openai.ChatCompletionMessageParamUnion, _ []openai.ChatCompletionToolUnionParam) (*openai.ChatCompletionMessage, models.Usage, error) {
+	usage := models.Usage{InputTokens: 10, OutputTokens: 3}
 	f.sessions = append(f.sessions, session)
 	question := ""
 	for _, m := range msgs {
@@ -32,15 +34,15 @@ func (f *fakeLLM) Chat(ctx context.Context, session string, msgs []openai.ChatCo
 	reply := `{"role":"assistant","content":"A final foi 3 x 1."}`
 	switch {
 	case question == "quebra":
-		return nil, errors.New("llm: status 500")
+		return nil, usage, errors.New("llm: status 500")
 	case question == "trava":
 		<-ctx.Done()
-		return nil, ctx.Err()
+		return nil, usage, ctx.Err()
 	case question == "usa ferramenta" && msgs[len(msgs)-1].OfTool == nil:
 		reply = `{"role":"assistant","content":"","tool_calls":[{"id":"1","type":"function","function":{"name":"list_events","arguments":"{}"}}]}`
 	}
 	var m openai.ChatCompletionMessage
-	return &m, json.Unmarshal([]byte(reply), &m)
+	return &m, usage, json.Unmarshal([]byte(reply), &m)
 }
 
 func TestRun_SeparaAcertoFalhaErroEFerramenta(t *testing.T) {
@@ -68,6 +70,9 @@ func TestRun_SeparaAcertoFalhaErroEFerramenta(t *testing.T) {
 	assert.Contains(t, out.String(), "faltou um de")
 	assert.Contains(t, out.String(), "A final foi 3 x 1.", "falha mostra a resposta recebida")
 	assert.Contains(t, out.String(), "llm: status 500")
+	// 6 chamadas ao todo, inclusive as dos casos que deram ERRO
+	assert.Equal(t, int64(60), s.InputTokens)
+	assert.Equal(t, int64(18), s.OutputTokens)
 	require.NotEmpty(t, llm.sessions)
 	assert.NotEqual(t, llm.sessions[0], llm.sessions[len(llm.sessions)-1], "uma sessão por caso")
 }

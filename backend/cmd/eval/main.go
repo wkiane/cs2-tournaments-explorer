@@ -70,13 +70,9 @@ func main() {
 	answered := 0
 	for _, model := range names {
 		fmt.Printf("\n== %s (%d casos) ==\n", model, len(cases))
-		// cliente novo por modelo: a contagem de tokens começa do zero
 		llm := agent.NewOpenAI(cfg.OpenCodeBaseURL, cfg.OpenCodeAPIKey, model)
 		s := eval.Run(context.Background(), agent.New(llm, db), cases, caseTimeout, os.Stdout)
 		s.Model = model
-		if u, ok := llm.(agent.UsageReporter); ok {
-			s.InputTokens, s.OutputTokens = u.Usage()
-		}
 		sums = append(sums, s)
 		answered += s.Total - s.Errors
 	}

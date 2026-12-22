@@ -8,6 +8,8 @@ import (
 
 	"github.com/openai/openai-go/v3"
 	"gorm.io/gorm"
+
+	"github.com/willa/claude_tempplate/backend/internal/models"
 )
 
 const maxIterations = 5
@@ -22,7 +24,7 @@ var ErrTooManyIterations = errors.New("agent: limite de iterações de ferrament
 
 // LLM é o que o agente precisa de um provedor compatível com OpenAI Chat Completions.
 type LLM interface {
-	Chat(ctx context.Context, sessionID string, msgs []openai.ChatCompletionMessageParamUnion, tools []openai.ChatCompletionToolUnionParam) (*openai.ChatCompletionMessage, error)
+	Chat(ctx context.Context, sessionID string, msgs []openai.ChatCompletionMessageParamUnion, tools []openai.ChatCompletionToolUnionParam) (*openai.ChatCompletionMessage, models.Usage, error)
 }
 
 type Message struct{ Role, Content string }
@@ -33,8 +35,9 @@ type ToolCall struct {
 }
 
 type Result struct {
-	Reply     string     `json:"reply"`
-	ToolCalls []ToolCall `json:"toolCalls"`
+	Reply     string       `json:"reply"`
+	ToolCalls []ToolCall   `json:"toolCalls"`
+	Usage     models.Usage `json:"usage"` // soma de todas as chamadas desta execução
 }
 
 type Agent struct {
@@ -61,6 +64,7 @@ func New(llm LLM, db *gorm.DB) *Agent {
 }
 
 // Run conduz o loop: chama o modelo, executa as ferramentas pedidas e repete até a resposta final.
+// O Result nunca é nil: com erro, ele traz o uso gasto até ali.
 func (a *Agent) Run(ctx context.Context, sessionID string, history []Message) (*Result, error) {
 	msgs := []openai.ChatCompletionMessageParamUnion{openai.SystemMessage(systemPrompt)}
 	for _, m := range history {
@@ -76,13 +80,15 @@ func (a *Agent) Run(ctx context.Context, sessionID string, history []Message) (*
 		if i == maxIterations-1 {
 			tools = nil // última chance: sem ferramentas, o modelo precisa responder
 		}
-		reply, err := a.llm.Chat(ctx, sessionID, msgs, tools)
+		reply, usage, err := a.llm.Chat(ctx, sessionID, msgs, tools)
+		res.Usage.InputTokens += usage.InputTokens
+		res.Usage.OutputTokens += usage.OutputTokens
 		if err != nil {
-			return nil, err
+			return res, err
 		}
 		if len(reply.ToolCalls) == 0 {
 			if strings.TrimSpace(reply.Content) == "" {
-				return nil, ErrEmptyReply
+				return res, ErrEmptyReply
 			}
 			res.Reply = reply.Content
 			return res, nil
@@ -102,5 +108,5 @@ func (a *Agent) Run(ctx context.Context, sessionID string, history []Message) (*
 			msgs = append(msgs, openai.ToolMessage(RunTool(ctx, a.db, tc.Function.Name, args), tc.ID))
 		}
 	}
-	return nil, ErrTooManyIterations
+	return res, ErrTooManyIterations
 }
