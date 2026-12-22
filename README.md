@@ -22,6 +22,7 @@ Stack: Go 1.27 com Fiber v3 e GORM, Postgres, Redis, React, TypeScript, Tailwind
 - Go 1.27 ou mais novo. O projeto pede 1.27.5, que o Go baixa sozinho na primeira vez.
 - Node.js 20.19 ou mais novo (ou 22.12+), com npm. A exigência vem do Vite (`frontend/package-lock.json`).
 - `make`.
+- `curl` e `jq`, só para os exemplos dos guias.
 
 Testado no Linux. No macOS, `make dev` pode falhar, porque usa `ss` e `wait -n`. Use a alternativa de dois terminais, abaixo.
 
