@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -66,6 +67,18 @@ func (c Case) validate() error {
 	for _, g := range c.Facts {
 		if len(g) == 0 || slices.ContainsFunc(g, blank) {
 			return errors.New("grupo de facts vazio")
+		}
+	}
+	for _, f := range c.Forbidden {
+		if blank(f) {
+			return errors.New("forbidden vazio")
+		}
+	}
+	for _, item := range slices.Concat(append(c.Facts, c.Forbidden)...) {
+		if expr, ok := strings.CutPrefix(item, rePrefix); ok {
+			if _, err := regexp.Compile(expr); err != nil {
+				return fmt.Errorf("regex inválida: %w", err)
+			}
 		}
 	}
 	for _, t := range c.Tools {

@@ -56,6 +56,15 @@ func main() {
 		log.Fatal(err)
 	}
 	defer database.ClosePostgres(db)
+	// ConnectPostgres não falha com o banco fora; testamos antes de chamar o LLM.
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if err := (database.PostgresPinger{DB: db}).Ping(ctx); err != nil {
+		log.Fatalf("eval: Postgres indisponível: %v", err)
+	}
+	if err := eval.CheckData(ctx, db); err != nil {
+		log.Fatal(err)
+	}
 
 	var sums []eval.Summary
 	answered := 0

@@ -14,10 +14,12 @@ import (
 
 // Score é o avaliador: código puro e determinístico, a mesma resposta dá sempre a mesma nota.
 // Passa quando TODOS os grupos de fatos aparecem (basta uma alternativa por grupo) e nada proibido aparece.
-// shortcut: compara texto, não entende a frase ("não foi 3x1" passa); use um LLM como juiz se isso pesar.
+// shortcut: compara texto, não entende a frase. Ficam de fora: negação ("não foi 3x1" passa), fatos não
+// ligados entre si (qual prêmio é de qual time), tabela com placar em colunas e números por extenso.
+// Quando isso pesar, o próximo passo é usar um LLM como juiz.
 func Score(c Case, reply string) (bool, []string) {
 	text := normalize(reply)
-	found := func(s string) bool { return contains(text, normalize(s)) }
+	found := func(s string) bool { return matches(text, s) }
 	var reasons []string
 	for _, group := range c.Facts {
 		if !slices.ContainsFunc(group, found) {
@@ -32,6 +34,18 @@ func Score(c Case, reply string) (bool, []string) {
 	return len(reasons) == 0, reasons
 }
 
+// Um item que começa com "re:" é regex sobre o texto já normalizado (minúsculo e sem acento).
+const rePrefix = "re:"
+
+// matches aceita texto literal, radical ("nao encontr*") ou regex. A regex já foi validada na carga.
+func matches(text, item string) bool {
+	if expr, ok := strings.CutPrefix(item, rePrefix); ok {
+		return regexp.MustCompile(expr).MatchString(text)
+	}
+	stem, isStem := strings.CutSuffix(item, "*") // antes de normalizar, que apaga o "*"
+	return contains(text, normalize(stem), isStem)
+}
+
 // ToolsOK mede o caminho (qual ferramenta o modelo usou), separado do resultado.
 func ToolsOK(c Case, calls []agent.ToolCall) bool {
 	return slices.ContainsFunc(calls, func(tc agent.ToolCall) bool { return slices.Contains(c.Tools, tc.Name) })
@@ -41,18 +55,27 @@ func ToolsOK(c Case, calls []agent.ToolCall) bool {
 var plain = strings.NewReplacer(
 	"á", "a", "à", "a", "â", "a", "ã", "a", "é", "e", "ê", "e", "í", "i",
 	"ó", "o", "ô", "o", "õ", "o", "ú", "u", "ü", "u", "ç", "c",
-	"*", "", "_", "", "`", "", "–", "-", "—", "-", "×", "x",
+	"*", "", "_", "", "`", "", "×", "x",
+	// hífens, menos e espaços especiais que os modelos usam e parecem iguais na tela
+	"–", "-", "—", "-", "\u2010", "-", "\u2011", "-", "\u2212", "-",
+	"\u00a0", " ", "\u2009", " ", "\u202f", " ",
 )
 
-// "3 x 1", "3-1" e "3 a 1" viram "3x1". O \b impede que o 2 de "dust2 - 13" conte como placar.
-var scoreRe = regexp.MustCompile(`\b(\d+)\s*(?:x|-|a)\s*(\d+)\b`)
+// "3 x 1", "3-1", "3 a 1" e "3 mapas a 1" viram "3x1". O \b impede que o 2 de "dust2 - 13" conte como placar,
+// e só espaço (não quebra de linha) pode separar, para não juntar itens de uma lista.
+var scoreRe = regexp.MustCompile(`\b(\d+) *(?:x|-|a|mapas? a) *(\d+)\b`)
+
+// "500.000,00" é o mesmo que "500.000".
+var centsRe = regexp.MustCompile(`([.,]\d{3})[.,]00\b`)
 
 func normalize(s string) string {
-	return scoreRe.ReplaceAllString(plain.Replace(strings.ToLower(s)), "${1}x${2}")
+	s = centsRe.ReplaceAllString(plain.Replace(strings.ToLower(s)), "$1")
+	return scoreRe.ReplaceAllString(s, "${1}x${2}")
 }
 
-// contains procura sub em text sem aceitar pedaços: "2" não está em "12", "3x1" não está em "13x1".
-func contains(text, sub string) bool {
+// contains procura sub em text sem aceitar pedaços: "2" não está em "12", "fut" não está em "futuro".
+// Com stem, o fim fica livre: "nao inclu" casa com "nao incluem".
+func contains(text, sub string, stem bool) bool {
 	if sub == "" {
 		return false
 	}
@@ -62,7 +85,7 @@ func contains(text, sub string) bool {
 			return false
 		}
 		i += from
-		if boundaryBefore(text[:i], sub) && boundaryAfter(text[i+len(sub):], sub) {
+		if boundaryBefore(text[:i], sub) && (stem || boundaryAfter(text[i+len(sub):], sub)) {
 			return true
 		}
 		from = i + 1
@@ -85,13 +108,14 @@ func boundaryBefore(before, sub string) bool {
 	return !(isDigit(sub[0]) && (r == '.' || r == ',') && len(before) > 1 && isDigit(before[len(before)-2]))
 }
 
-// O fim só é exigido quando sub termina em número, para aceitar radicais como "nao encontr".
+// Só há o que checar quando sub termina em letra ou número ("100%" já termina sozinho).
 func boundaryAfter(after, sub string) bool {
-	if !isDigit(sub[len(sub)-1]) || after == "" {
+	last, _ := utf8.DecodeLastRuneInString(sub)
+	if !isWord(last) || after == "" {
 		return true
 	}
 	if r, _ := utf8.DecodeRuneInString(after); isWord(r) {
 		return false
 	}
-	return !((after[0] == '.' || after[0] == ',') && len(after) > 1 && isDigit(after[1]))
+	return !(unicode.IsDigit(last) && (after[0] == '.' || after[0] == ',') && len(after) > 1 && isDigit(after[1]))
 }

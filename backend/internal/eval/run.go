@@ -2,6 +2,7 @@ package eval
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"maps"
@@ -45,11 +46,16 @@ func Run(ctx context.Context, r Runner, cases []Case, timeout time.Duration, out
 		line := func(status string) { fmt.Fprintf(out, "%-5s %-26s %s\n", status, c.ID, seconds(took)) }
 
 		// ERRO não é resposta errada: o modelo nem chegou a responder (rede, cota, timeout).
-		if err != nil {
+		switch {
+		// o modelo respondeu, mas mal (vazio ou preso chamando ferramentas): conta contra ele
+		case errors.Is(err, agent.ErrTooManyIterations), errors.Is(err, agent.ErrEmptyReply):
+			line("FALHA")
+			fmt.Fprintf(out, "      %v\n", err)
+		case err != nil:
 			s.Errors++
 			line("ERRO")
 			fmt.Fprintf(out, "      %v\n", err)
-		} else {
+		default:
 			if len(c.Tools) > 0 {
 				s.ToolTotal++
 				if ToolsOK(c, res.ToolCalls) {

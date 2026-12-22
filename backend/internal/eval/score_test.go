@@ -64,7 +64,7 @@ func TestScore_TodosOsGruposUmaAlternativa(t *testing.T) {
 }
 
 func TestScore_TextoProibido(t *testing.T) {
-	c := eval.Case{Facts: [][]string{{"nao encontr"}}, Forbidden: []string{"campeão foi"}}
+	c := eval.Case{Facts: [][]string{{"nao encontr*"}}, Forbidden: []string{"campeão foi"}}
 
 	ok, reasons := eval.Score(c, "Não encontrei, mas o campeao foi a FURIA.")
 
