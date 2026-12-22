@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import type { ConversationSummary } from '../types/chat';
-import { formatShort } from '../utils/format';
+import { formatShort, formatTokensShort } from '../utils/format';
 
 type ConversationItemProps = {
   conversation: ConversationSummary;
@@ -16,6 +16,7 @@ export default function ConversationItem({ conversation, active, onOpen, onDelet
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
+  const tokens = conversation.usage.inputTokens + conversation.usage.outputTokens;
 
   const remove = async () => {
     setBusy(true);
@@ -52,7 +53,10 @@ export default function ConversationItem({ conversation, active, onOpen, onDelet
             className="flex min-w-0 flex-1 flex-col px-3 py-2 focus-visible:outline-2 focus-visible:outline-gold"
           >
             <span className={`truncate ${active ? 'text-white' : 'text-paper'}`}>{conversation.title}</span>
-            <span className="text-xs text-mist">{formatShort(conversation.updatedAt)}</span>
+            <span className="text-xs text-mist">
+              {formatShort(conversation.updatedAt)}
+              {tokens > 0 && ` · ${formatTokensShort(tokens)}`}
+            </span>
           </Link>
           <button
             type="button"

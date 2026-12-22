@@ -15,13 +15,15 @@ vi.mock('../services/chatService', () => ({
   sendMessage: vi.fn(),
 }));
 
-const conv = (id: string) => ({ id, title: `Conversa ${id}`, createdAt: '2026-12-21T14:00:00Z', updatedAt: '2026-12-21T14:00:00Z' });
+const conv = (id: string) => ({ id, title: `Conversa ${id}`, createdAt: '2026-12-21T14:00:00Z', updatedAt: '2026-12-21T14:00:00Z', usage: { inputTokens: 0, outputTokens: 0 } });
 
 beforeEach(() => {
   vi.mocked(svc.listConversations).mockResolvedValue([conv('a'), conv('b')]);
   vi.mocked(svc.getConversation).mockImplementation((id) => Promise.resolve({ conversation: conv(id), messages: [] }));
   vi.mocked(svc.sendMessage).mockRejectedValue(new ApiError(502, 'AI_ERROR', 'x'));
 });
+
+const withUsage = (id: string, inputTokens: number, outputTokens: number) => ({ ...conv(id), usage: { inputTokens, outputTokens } });
 
 const setup = () =>
   render(
@@ -140,5 +142,28 @@ describe('ChatPage', () => {
     await userEvent.type(await screen.findByLabelText('Sua pergunta'), 'oi{Enter}');
     expect(await screen.findByText(/Tente de novo em 5 s/)).toBeInTheDocument();
     expect(svc.deleteConversation).toHaveBeenCalledWith('n');
+  });
+
+  it('mostra o uso ao abrir pela URL uma conversa fora da lista', async () => {
+    vi.mocked(svc.listConversations).mockResolvedValue([]);
+    vi.mocked(svc.getConversation).mockResolvedValue({ conversation: withUsage('a', 3223, 134), messages: [] });
+    setup();
+    expect(await screen.findByText('3.357 tokens · 3.223 de entrada · 134 de saída')).toBeInTheDocument();
+  });
+
+  it('total 0 não mostra uso na conversa nem na sidebar', async () => {
+    setup();
+    expect(await screen.findByRole('link', { name: /Conversa a/ })).toBeInTheDocument();
+    expect(await screen.findByLabelText('Sua pergunta')).toBeEnabled();
+    expect(screen.queryByText(/token/)).not.toBeInTheDocument();
+  });
+
+  it('atualiza conversa e sidebar depois de enviar', async () => {
+    vi.mocked(svc.sendMessage).mockResolvedValue({ conversation: withUsage('a', 3223, 134), messages: [] });
+    setup();
+    await userEvent.type(await screen.findByLabelText('Sua pergunta'), 'oi{Enter}');
+    expect(await screen.findByText('3.357 tokens · 3.223 de entrada · 134 de saída')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Conversa a.*3,4\smil tokens/ })).toBeInTheDocument();
+    expect(svc.getConversation).toHaveBeenCalledTimes(1);
   });
 });
