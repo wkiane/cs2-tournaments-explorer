@@ -1,18 +1,16 @@
-import { useState } from 'react';
 import type { FormEvent, KeyboardEvent } from 'react';
 import { MAX_CHARS } from '../services/chatService';
 
-type ChatInputProps = { disabled: boolean; onSend: (text: string) => void };
+type ChatInputProps = { text: string; onChange: (text: string) => void; disabled: boolean; onSend: (text: string) => void };
 
-export default function ChatInput({ disabled, onSend }: ChatInputProps) {
-  const [text, setText] = useState('');
+export default function ChatInput({ text, onChange, disabled, onSend }: ChatInputProps) {
   const trimmed = text.trim();
 
   const submit = (e?: FormEvent) => {
     e?.preventDefault();
     if (disabled || !trimmed) return;
     onSend(trimmed);
-    setText('');
+    onChange('');
   };
   const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.key === 'Enter' && !e.shiftKey) {
@@ -31,7 +29,7 @@ export default function ChatInput({ disabled, onSend }: ChatInputProps) {
           maxLength={MAX_CHARS}
           value={text}
           disabled={disabled}
-          onChange={(e) => setText(e.target.value)}
+          onChange={(e) => onChange(e.target.value)}
           onKeyDown={onKeyDown}
           placeholder="Pergunte sobre partidas, times ou campeões"
           className="min-h-14 flex-1 resize-none border border-line bg-panel px-3 py-2 text-paper placeholder:text-mist focus-visible:outline-2 focus-visible:outline-gold disabled:opacity-50"
