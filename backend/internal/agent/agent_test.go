@@ -22,9 +22,13 @@ type fakeLLM struct {
 	sessions []string
 	history  [][]openai.ChatCompletionMessageParamUnion
 	tools    []int
+	pieces   []string // pedaços de texto repassados em toda chamada
 }
 
-func (f *fakeLLM) Chat(_ context.Context, session string, msgs []openai.ChatCompletionMessageParamUnion, tools []openai.ChatCompletionToolUnionParam, _ func(string)) (*openai.ChatCompletionMessage, models.Usage, error) {
+func (f *fakeLLM) Chat(_ context.Context, session string, msgs []openai.ChatCompletionMessageParamUnion, tools []openai.ChatCompletionToolUnionParam, onText func(string)) (*openai.ChatCompletionMessage, models.Usage, error) {
+	for _, p := range f.pieces {
+		onText(p)
+	}
 	f.sessions = append(f.sessions, session)
 	f.history = append(f.history, append([]openai.ChatCompletionMessageParamUnion(nil), msgs...))
 	f.tools = append(f.tools, len(tools))
@@ -65,7 +69,7 @@ func TestAgentRun_ToolCallDepoisRespostaFinal(t *testing.T) {
 	testutil.SeedCS2(t, db)
 	llm := &fakeLLM{replies: []string{toolCall("c1", "search_matches", `{"event":"major","stage":"final"}`), final}}
 
-	res, err := agent.New(llm, db).Run(context.Background(), "sess-1", ask)
+	res, err := agent.New(llm, db).Run(context.Background(), "sess-1", ask, nil)
 
 	require.NoError(t, err)
 	assert.Equal(t, "A final foi A 2x1 B.", res.Reply)
@@ -84,7 +88,7 @@ func TestAgentRun_ToolCallDepoisRespostaFinal(t *testing.T) {
 func TestAgentRun_SemFerramentaDevolveToolCallsVazio(t *testing.T) {
 	llm := &fakeLLM{replies: []string{final}}
 
-	res, err := agent.New(llm, testutil.DB(t)).Run(context.Background(), "s", ask)
+	res, err := agent.New(llm, testutil.DB(t)).Run(context.Background(), "s", ask, nil)
 
 	require.NoError(t, err)
 	assert.NotNil(t, res.ToolCalls)
@@ -95,7 +99,7 @@ func TestAgentRun_ArgumentoInvalidoVoltaComoErroParaOModelo(t *testing.T) {
 	db := testutil.DB(t)
 	llm := &fakeLLM{replies: []string{toolCall("c1", "get_team", `{`), final}}
 
-	res, err := agent.New(llm, db).Run(context.Background(), "s", ask)
+	res, err := agent.New(llm, db).Run(context.Background(), "s", ask, nil)
 
 	require.NoError(t, err)
 	assert.Equal(t, "A final foi A 2x1 B.", res.Reply)
@@ -109,7 +113,7 @@ func TestAgentRun_InputSempreEhObjeto(t *testing.T) {
 		t.Run(args, func(t *testing.T) {
 			llm := &fakeLLM{replies: []string{toolCall("c1", "list_events", args), final}}
 
-			res, err := agent.New(llm, testutil.DB(t)).Run(context.Background(), "s", ask)
+			res, err := agent.New(llm, testutil.DB(t)).Run(context.Background(), "s", ask, nil)
 
 			require.NoError(t, err)
 			assert.JSONEq(t, `{}`, string(res.ToolCalls[0].Input))
@@ -121,7 +125,7 @@ func TestAgentRun_UltimaIteracaoSemFerramentasForcaRespostaFinal(t *testing.T) {
 	call := toolCall("c1", "list_events", `{}`)
 	llm := &fakeLLM{replies: []string{call, call, call, call, final}}
 
-	res, err := agent.New(llm, testutil.DB(t)).Run(context.Background(), "s", ask)
+	res, err := agent.New(llm, testutil.DB(t)).Run(context.Background(), "s", ask, nil)
 
 	require.NoError(t, err)
 	assert.Equal(t, "A final foi A 2x1 B.", res.Reply)
@@ -131,7 +135,7 @@ func TestAgentRun_UltimaIteracaoSemFerramentasForcaRespostaFinal(t *testing.T) {
 func TestAgentRun_RespostaFinalVaziaEhErro(t *testing.T) {
 	llm := &fakeLLM{replies: []string{`{"role":"assistant","content":"  \n"}`}}
 
-	_, err := agent.New(llm, testutil.DB(t)).Run(context.Background(), "s", ask)
+	_, err := agent.New(llm, testutil.DB(t)).Run(context.Background(), "s", ask, nil)
 
 	assert.Error(t, err)
 }
@@ -140,7 +144,7 @@ func TestAgentRun_LimiteDe5Iteracoes(t *testing.T) {
 	db := testutil.DB(t)
 	llm := &fakeLLM{replies: []string{toolCall("c1", "list_events", `{}`)}}
 
-	_, err := agent.New(llm, db).Run(context.Background(), "s", ask)
+	_, err := agent.New(llm, db).Run(context.Background(), "s", ask, nil)
 
 	assert.ErrorIs(t, err, agent.ErrTooManyIterations)
 	assert.Len(t, llm.history, 5)
@@ -149,7 +153,7 @@ func TestAgentRun_LimiteDe5Iteracoes(t *testing.T) {
 func TestAgentRun_ErroDoLLMPropaga(t *testing.T) {
 	llm := &fakeLLM{err: errors.New("boom")}
 
-	_, err := agent.New(llm, testutil.DB(t)).Run(context.Background(), "s", ask)
+	_, err := agent.New(llm, testutil.DB(t)).Run(context.Background(), "s", ask, nil)
 
 	assert.ErrorContains(t, err, "boom")
 }
@@ -157,7 +161,7 @@ func TestAgentRun_ErroDoLLMPropaga(t *testing.T) {
 func TestAgentRun_SomaTokensDeTodasAsIteracoes(t *testing.T) {
 	llm := &fakeLLM{replies: []string{toolCall("c1", "list_events", `{}`), final}}
 
-	res, err := agent.New(llm, testutil.DB(t)).Run(context.Background(), "s", ask)
+	res, err := agent.New(llm, testutil.DB(t)).Run(context.Background(), "s", ask, nil)
 
 	require.NoError(t, err)
 	assert.Equal(t, models.Usage{InputTokens: 200, OutputTokens: 20}, res.Usage)
@@ -175,7 +179,7 @@ func TestAgentRun_DevolveUsoParcialNoErro(t *testing.T) {
 	}
 	for name, tt := range tests {
 		t.Run(name, func(t *testing.T) {
-			res, err := agent.New(tt.llm, testutil.DB(t)).Run(context.Background(), "s", ask)
+			res, err := agent.New(tt.llm, testutil.DB(t)).Run(context.Background(), "s", ask, nil)
 
 			require.Error(t, err)
 			require.NotNil(t, res)
@@ -187,11 +191,42 @@ func TestAgentRun_DevolveUsoParcialNoErro(t *testing.T) {
 func TestAgentRun_DuasExecucoesNaoMisturamTokens(t *testing.T) {
 	a := agent.New(&fakeLLM{replies: []string{final}}, testutil.DB(t))
 
-	first, err := a.Run(context.Background(), "a", ask)
+	first, err := a.Run(context.Background(), "a", ask, nil)
 	require.NoError(t, err)
-	second, err := a.Run(context.Background(), "b", ask)
+	second, err := a.Run(context.Background(), "b", ask, nil)
 	require.NoError(t, err)
 
 	assert.Equal(t, callUsage, first.Usage)
 	assert.Equal(t, callUsage, second.Usage)
+}
+
+func TestAgentRun_EmiteToolEDeltaNaOrdem(t *testing.T) {
+	var events []string
+	db := testutil.DB(t)
+	llm := &fakeLLM{pieces: []string{"a", "b"}, replies: []string{toolCall("c1", "list_events", `null`), final}}
+
+	_, err := agent.New(llm, db).Run(context.Background(), "s", ask, func(name string, data any) {
+		b, err := json.Marshal(data)
+		require.NoError(t, err)
+		events = append(events, name+" "+string(b))
+		if name == "tool" {
+			assert.Len(t, llm.history, 1, "tool sai antes da chamada seguinte")
+		}
+	})
+
+	require.NoError(t, err)
+	assert.Equal(t, []string{
+		`delta {"text":"a"}`, `delta {"text":"b"}`,
+		`tool {"name":"list_events","input":{}}`,
+		`delta {"text":"a"}`, `delta {"text":"b"}`,
+	}, events)
+}
+
+func TestAgentRun_SemOuvinteIgnoraOsPedacos(t *testing.T) {
+	llm := &fakeLLM{pieces: []string{"a"}, replies: []string{toolCall("c1", "list_events", `{}`), final}}
+
+	res, err := agent.New(llm, testutil.DB(t)).Run(context.Background(), "s", ask, nil)
+
+	require.NoError(t, err)
+	assert.Equal(t, "A final foi A 2x1 B.", res.Reply)
 }
