@@ -1,6 +1,6 @@
-# Pendências do chat
+# Melhorias e pendências
 
-Só o que está pendente ou não foi iniciado. O que ficou pronto sai daqui.
+Aqui fica só o que está pendente ou não foi iniciado. O que ficou pronto sai daqui.
 
 ## Não iniciado
 
@@ -11,25 +11,30 @@ Em ordem de prioridade.
    - Meta: passar de 18/22. A categoria `estatistica` está em 2/5 e precisa subir.
    - Eval pausado. Este é o ponto de retomada.
 
-2. **Login ou separação de conversas por usuário.** Obrigatório antes de publicar. Hoje todas as conversas aparecem para quem abre o app.
-   - Opções: login de verdade, ou um id anônimo por navegador (cookie) como passo menor.
+2. **BYOK (chave do próprio usuário).** Depende do login (ver "Antes do deploy").
+   - Quem usa a própria chave provavelmente não deve contar no teto global de 1000/dia (ver o item dos 5 IPs, em "Antes do deploy").
 
-3. **BYOK (chave do próprio usuário).** Depende do item 2.
-   - Quem usa a própria chave provavelmente não deve contar no teto global de 1000/dia. Rever o rate limit.
-
-4. **LLM como juiz no eval.** O corretor compara texto. Passa com negação ("não foi 3x1") e não converte número por extenso.
+3. **LLM como juiz no eval.** O corretor compara texto. Passa com negação ("não foi 3x1") e não converte número por extenso.
    - Custo: mais uma chamada paga por caso.
 
-5. **Carregar o markdown só ao abrir o chat.** Bundle em cerca de 140 kB gzip.
+4. **Carregar o markdown só ao abrir o chat.** Bundle em cerca de 140 kB gzip.
    - Fazer: import dinâmico.
 
 ## Antes do deploy
 
-1. **Proxy/TrustProxy.** Sem isso, todos os visitantes dividem um limite por IP só.
-   - Fazer: seguir a nota do README (`TrustProxy`, `TrustProxyConfig.Proxies`, `ProxyHeader` sobrescrito pelo proxy, `EnableIPValidation`). Atualizar o comentário em `backend/internal/middleware/rate_limit.go`, que cita só `TrustProxy`.
+Itens que devem ser resolvidos antes de colocar o app na internet.
 
-2. **Paginação da sidebar.** `GET /conversations` devolve no máximo 100 conversas, sem paginação. Depois de 100, a sidebar some com o histórico.
-   - Fazer: mexer no contrato (`docs/api-contract.md`, do líder) e no backend.
+- Login: hoje um visitante também APAGA e ESCREVE em qualquer conversa, e o que ele escreve vai para o modelo. **Fazer:** checar o dono em GET, POST e DELETE de conversas e mensagens. Pode ser login de verdade, ou um id anônimo por navegador (cookie) como passo menor. `conversation_controller.go`.
+- Proxy/TrustProxy: sem isso, todos os visitantes dividem um limite por IP só. **Fazer:** seguir a nota de TrustProxy em [chat.md, Limitações](chat.md#limitações) (`TrustProxy`, `TrustProxyConfig.Proxies`, `ProxyHeader` sobrescrito pelo proxy, `EnableIPValidation`) e atualizar o comentário em `rate_limit.go`, que cita só `TrustProxy`. `routes.go`, `rate_limit.go`.
+- Paginação da sidebar: `GET /conversations` devolve no máximo 100 conversas, sem paginação. Depois de 100, a sidebar some com o histórico. **Fazer:** mexer no contrato (`docs/api-contract.md`, do líder) e no backend. `conversation_controller.go`.
+- O limite conta perguntas, não custo: uma resposta do modelo pode pedir centenas de ferramentas, cada resultado com até 8 KB. **Fazer:** teto de ferramentas por rodada, limite do total de bytes, `MaxCompletionTokens`, e depois cota por tokens. `agent.go`, `openai.go`.
+- 5 IPs com 200 perguntas esgotam o teto global de 1000 do dia para todos. **Fazer:** rever os tetos quando houver login. `rate_limit.go`.
+- Outras rotas sem limite: `POST /conversations` enche o banco, e o pool de conexões não tem teto. **Fazer:** limite por IP, `SetMaxOpenConns`, `statement_timeout`. `routes.go`, `postgres.go`.
+- Sem `ReadTimeout` nem `IdleTimeout` (conexão lenta fica aberta). Só há `WriteTimeout` (70 s), e o `BodyLimit` não está configurado (padrão do Fiber, 4 MB). **Fazer:** `ReadTimeout` 10 s, `IdleTimeout` 60 s e `BodyLimit` 32 KB. `routes.go`.
+- Outros sites conseguem criar conversas na API local: POST com `Origin` estranho é aceito, e qualquer `Host` é aceito. **Fazer:** recusar `Origin` fora de `CORS_ORIGINS` em POST e DELETE, e validar `Host`. `routes.go`.
+- Redis sem opção de senha ou TLS: `ConnectRedis` só recebe o endereço. **Fazer:** `REDIS_URL` com `redis.ParseURL`. `redis.go`.
+- Logs guardam pergunta e resposta em erro ou query lenta, e aceitam linha forjada. **Fazer:** `ParameterizedQueries` e `IgnoreRecordNotFoundError`. `postgres.go`.
+- Fontes do Google e logos externos mostram o IP do visitante a terceiros. **Fazer:** hospedar as fontes, definir CSP. `index.html`, `TeamLogo.tsx`.
 
 ## Bugs e ajustes pendentes
 
@@ -63,7 +68,18 @@ Do mais visível ao menos visível. Cada item: o problema, o que fazer, e o arqu
 - Retorno do script Redis com tamanho inesperado gera o log "rate limit: <nil>". O 503 está certo. **Fazer:** trocar o texto do log. `internal/middleware/rate_limit.go`.
 - A última iteração do agente vai sem `tools`. Alguns provedores exigem as definições quando o histórico tem tool calls. **Fazer:** manter `tools` com `tool_choice: "none"`. `internal/agent/agent.go`.
 
+- `GET /matches?team=%00` e `GET /conversations/urn:uuid:<uuid>` respondem 500 (valor não tratado; não reproduzido nesta revisão, sem servidor). **Fazer:** rejeitar NUL e usar o valor normalizado de `uuid.Parse`. `cs2_controller.go`, `models/conversation.go`.
+- Caractere inválido (`\u0000`) na resposta do modelo ou nas ferramentas impede gravar, e os tokens não contam. **Fazer:** limpar antes de gravar. `models/conversation.go`.
+- Suspeita, não confirmada: o cliente da Cito pode mandar a chave a outro domínio se houver redirecionamento, e lê a resposta sem limite. **Fazer:** não seguir redirect para outro host e usar `io.LimitReader`. `cito/client.go`.
+
+### Projeto
+
+- Sem testes automáticos no GitHub. **Fazer:** workflow com testes, lint e typecheck dos dois lados. Pasta `.github/workflows/`, que ainda não existe.
+- `backend/internal/jobs/` está vazia, e a skill `novo-job` fala de filas que não existem no código. **Fazer:** remover, ou criar quando houver fila. `jobs/`, `.claude/skills/novo-job/`.
+- O teste das migrations (`makefile_test.go`) depende de internet. **Fazer:** rodar o `migrate` já baixado, ou separar o teste. `database/makefile_test.go`.
+- `make dev` usa `ss` e `wait -n`, que não existem no macOS padrão. **Fazer:** trocar por algo portátil. `Makefile`.
+
 ### Eval
 
-- `deepseek-v4.1-flash` não foi medido. Ele é o `LLM_MODEL` do `.env` local, mas o baseline foi só com `glm-5.3-flash`. **Fazer:** em `backend/`, rodar `make eval MODEL=glm-5.3-flash,deepseek-v4.1-flash`. Gasta cota do OpenCode.
+- `deepseek-v4.1-flash` não foi medido. Falta comparar com o `glm-5.3-flash`. **Fazer:** em `backend/`, rodar `make eval MODEL=glm-5.3-flash,deepseek-v4.1-flash`. Gasta cota do OpenCode.
 - O baseline veio de uma única execução, e a nota varia. **Fazer:** rodar umas 3 vezes antes de comparar mudanças.
