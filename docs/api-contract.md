@@ -156,6 +156,7 @@ O backend chama um LLM (OpenCode, API compatível com OpenAI) que pode consultar
   - `inputTokens`: tudo que foi enviado ao modelo (prompt, histórico e resultados das ferramentas), em todas as chamadas de cada pergunta. `outputTokens`: tudo que o modelo gerou.
   - Inclui perguntas que terminaram em `502`, com os tokens que o provedor chegou a informar.
   - Não conta o que foi gasto antes deste campo existir: conversas antigas começam em `0`.
+  - Também não conta chamada cortada por timeout (o provedor não informa os tokens) nem pergunta cuja gravação falhou depois da resposta (500).
 
 `ChatMessage`:
 ```json
