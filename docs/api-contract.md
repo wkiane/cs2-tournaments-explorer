@@ -147,11 +147,15 @@ O backend chama um LLM (OpenCode, API compatível com OpenAI) que pode consultar
 
 `ConversationSummary`:
 ```json
-{ "id": "3f2b8c1e-6a4d-4e1b-9c3a-2b7d1e0f5a91", "title": "Quanto foi a final do major?", "createdAt": "2026-12-21T14:00:00Z", "updatedAt": "2026-12-21T14:02:10Z" }
+{ "id": "3f2b8c1e-6a4d-4e1b-9c3a-2b7d1e0f5a91", "title": "Quanto foi a final do major?", "createdAt": "2026-12-21T14:00:00Z", "updatedAt": "2026-12-21T14:02:10Z", "usage": { "inputTokens": 3223, "outputTokens": 134 } }
 ```
 - `id`: UUID gerado pelo servidor.
 - `title`: `"Nova conversa"` até a primeira pergunta; depois, a primeira pergunta do usuário cortada em 60 caracteres (com `…` se cortada).
 - `updatedAt`: muda a cada mensagem nova.
+- `usage`: tokens gastos na conversa, somados desde a criação. Sempre presente, inteiros ≥ 0.
+  - `inputTokens`: tudo que foi enviado ao modelo (prompt, histórico e resultados das ferramentas), em todas as chamadas de cada pergunta. `outputTokens`: tudo que o modelo gerou.
+  - Inclui perguntas que terminaram em `502`, com os tokens que o provedor chegou a informar.
+  - Não conta o que foi gasto antes deste campo existir: conversas antigas começam em `0`.
 
 `ChatMessage`:
 ```json
@@ -228,7 +232,7 @@ Rate limit:
 - As outras rotas de `/conversations` não têm limite.
 
 Regras:
-- Se o LLM falhar (502/503), nada é gravado: nem a pergunta nem a resposta. O front mantém o texto para tentar de novo.
+- Se o LLM falhar (502/503), nem a pergunta nem a resposta são gravadas. No 502, só o `usage` da conversa é somado (`title` e `updatedAt` não mudam). O front mantém o texto para tentar de novo.
 - O LLM recebe as últimas 20 mensagens salvas + a pergunta nova.
 - O id da conversa é usado como sessão no LLM (`x-opencode-session`).
 - Timeout total da requisição: 60s.
