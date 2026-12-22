@@ -2,6 +2,7 @@ package main
 
 import (
 	"log"
+	"net"
 	"os"
 	"os/signal"
 	"syscall"
@@ -58,7 +59,7 @@ func main() {
 		_ = app.Shutdown()
 	}()
 
-	if err := app.Listen(":" + cfg.Port); err != nil {
+	if err := app.Listen(net.JoinHostPort(cfg.Host, cfg.Port)); err != nil {
 		log.Fatal(err)
 	}
 }

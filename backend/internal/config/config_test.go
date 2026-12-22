@@ -11,7 +11,7 @@ import (
 
 func setEnv(t *testing.T, kv map[string]string) {
 	t.Helper()
-	for _, k := range []string{"APP_PORT", "DATABASE_URL", "REDIS_ADDR", "REDIS_PREFIX", "CORS_ORIGINS", "OPENCODE_API_KEY", "OPENCODE_BASE_URL", "LLM_MODEL"} {
+	for _, k := range []string{"APP_HOST", "APP_PORT", "DATABASE_URL", "REDIS_ADDR", "REDIS_PREFIX", "CORS_ORIGINS", "OPENCODE_API_KEY", "OPENCODE_BASE_URL", "LLM_MODEL"} {
 		t.Setenv(k, "")
 	}
 	for k, v := range kv {
@@ -21,6 +21,7 @@ func setEnv(t *testing.T, kv map[string]string) {
 
 func TestLoad_LeTodasAsVariaveis(t *testing.T) {
 	setEnv(t, map[string]string{
+		"APP_HOST":     "0.0.0.0",
 		"APP_PORT":     "4000",
 		"DATABASE_URL": "postgres://u:p@localhost:5432/db",
 		"REDIS_ADDR":   "localhost:6379",
@@ -31,6 +32,7 @@ func TestLoad_LeTodasAsVariaveis(t *testing.T) {
 	cfg, err := config.Load()
 
 	require.NoError(t, err)
+	assert.Equal(t, "0.0.0.0", cfg.Host)
 	assert.Equal(t, "4000", cfg.Port)
 	assert.Equal(t, "postgres://u:p@localhost:5432/db", cfg.DatabaseURL)
 	assert.Equal(t, "localhost:6379", cfg.RedisAddr)
@@ -47,6 +49,7 @@ func TestLoad_UsaPadroesQuandoOpcionaisFaltam(t *testing.T) {
 	cfg, err := config.Load()
 
 	require.NoError(t, err)
+	assert.Equal(t, "127.0.0.1", cfg.Host)
 	assert.Equal(t, "3000", cfg.Port)
 	assert.Equal(t, []string{"http://localhost:5173"}, cfg.CORSOrigins)
 }
