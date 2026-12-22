@@ -144,7 +144,32 @@ Na tela `/chat`, as conversas salvas aparecem numa sidebar (até 100, as mais re
 
 A conversa só é criada quando você envia a primeira pergunta. O título é essa pergunta, cortada em 60 caracteres; se for maior, ganha "…" no fim (61 caracteres no total).
 
-Se o modelo falhar (502/503) ou o servidor recusar a pergunta com 429, nada é gravado e o texto fica disponível para "Tentar de novo". Se a falha for de rede ou timeout, a conversa vazia criada para a pergunta pode ficar na sidebar: o front só apaga a conversa vazia quando o servidor respondeu 429 ou 5xx. Apague-a pelo botão da sidebar.
+Se a API recusar a pergunta (503, 429) ou o modelo falhar durante a resposta (evento `error`), nada é gravado e o texto fica disponível para "Tentar de novo". Se a falha for de rede, timeout ou conexão cortada, a conversa vazia criada para a pergunta pode ficar na sidebar: o front só apaga a conversa vazia quando a API respondeu 429 ou 5xx. Apague-a pelo botão da sidebar.
+
+### Streaming
+
+As respostas chegam aos poucos. Você vê:
+
+- os chips das ferramentas, assim que o agente consulta uma;
+- o texto crescendo;
+- a versão final, quando a resposta termina. Ela troca o texto parcial, e o total de tokens atualiza.
+
+A API manda eventos no formato SSE (`text/event-stream`). São 4 tipos:
+
+| Evento | Quando chega | O que a tela faz |
+|---|---|---|
+| `tool` | o agente vai consultar uma ferramenta | mostra o chip; o texto até ali some (era rascunho) |
+| `delta` | um pedaço do texto | junta ao texto que já está na tela |
+| `done` | a resposta foi gravada | troca o texto parcial pela versão oficial |
+| `error` | a pergunta falhou | some o texto parcial e aparece a mensagem, com "Tentar de novo" |
+
+Formato de cada evento e códigos de erro: [docs/api-contract.md](docs/api-contract.md), seção Chat.
+
+Se algo falha no meio:
+
+- Evento `error`: o texto parcial some e nada é gravado.
+- Conexão cortada, sem `done` nem `error`: a tela pede para recarregar a página. A pergunta pode ter sido gravada. Recarregar mostra o que ficou salvo.
+- Fechar a aba ou sair da página: o servidor termina a resposta e grava. Na tela, o texto parcial some. Ao voltar, a resposta já está salva.
 
 ### Formatação das respostas
 
@@ -174,15 +199,15 @@ Cada conversa mostra quanto gastou no modelo. Campos da API: [docs/api-contract.
 - Entrada = tudo que o modelo leu: sua pergunta, o histórico e o resultado das ferramentas.
 - Saída = o que o modelo escreveu.
 - Uma pergunta pode chamar o modelo até 5 vezes. Todas as chamadas contam.
-- Pergunta que terminou em 502 também conta. Mas o número na tela só atualiza na próxima resposta ou ao recarregar a página.
+- Pergunta que falhou com `AI_ERROR` também conta. Em conversa que já existia, a tela relê a conversa logo depois da falha, então o total já inclui esse gasto.
 
 O que não conta:
 
 - Gasto anterior a este recurso. Conversa antiga começa em zero.
 - Chamada cortada por timeout. O provedor não informa os tokens.
-- Pergunta cuja gravação falhou (500).
+- Pergunta cuja gravação falhou (`INTERNAL_ERROR`).
 
-Atenção: se a primeira pergunta de uma conversa nova falhar com 502, a conversa vazia é apagada. O gasto some junto.
+Atenção: se a primeira pergunta de uma conversa nova falhar com `AI_ERROR`, o front apaga a conversa vazia. O gasto some junto.
 
 Migration: as tabelas `conversations` e `chat_messages` vêm da `000002`. A `000003` acrescenta as colunas de tokens (`input_tokens` e `output_tokens`). Aplique as duas com `make migrate-up` dentro de `backend/`. Quem já tem o projeto precisa aplicar a migration e reiniciar a API.
 
@@ -202,15 +227,15 @@ Base `http://localhost:3000/api`:
 - `POST /conversations`: cria uma conversa vazia (`201`).
 - `GET /conversations/:id`: conversa com todas as mensagens.
 - `DELETE /conversations/:id`: apaga a conversa e as mensagens (`204`).
-- `POST /conversations/:id/messages`: envia uma pergunta `{"content": "..."}` e grava pergunta e resposta (`201`).
+- `POST /conversations/:id/messages`: envia uma pergunta `{"content": "..."}`. Responde um stream SSE (`200`, `text/event-stream`) e grava pergunta e resposta no fim. Erros de validação vêm antes, em JSON.
 
 `POST /api/chat` foi removido. Formato, erros e regras: [docs/api-contract.md](docs/api-contract.md), seção Chat.
 
-Teste rápido com a API no ar:
+Teste rápido com a API no ar. O `-N` desliga o buffer do curl, para ver os eventos chegando:
 
 ```bash
 ID=$(curl -s -X POST http://localhost:3000/api/conversations | jq -r .id)
-curl -s -X POST http://localhost:3000/api/conversations/$ID/messages -H 'Content-Type: application/json' -d '{"content":"Quanto foi a final do major?"}'
+curl -N -s -X POST http://localhost:3000/api/conversations/$ID/messages -H 'Content-Type: application/json' -d '{"content":"Quanto foi a final do major?"}'
 ```
 
 ### Rate limit
@@ -225,7 +250,7 @@ curl -s -X POST http://localhost:3000/api/conversations/$ID/messages -H 'Content
 
 - IPv6 é agrupado por /64, porque um cliente costuma ter o bloco inteiro.
 - O limite é checado antes de tudo. Pergunta bloqueada não chama o LLM e não grava nada.
-- Toda requisição que passa na checagem conta, mesmo se depois falhar (404/422/502).
+- Toda requisição que passa na checagem conta, mesmo se depois falhar (404, 422 ou evento `error`).
 - Ao estourar uma janela, a API responde `429 RATE_LIMITED` com `Retry-After` (segundos até liberar). Se o Redis estiver fora ou não responder em 1 s, responde `503 RATE_LIMIT_UNAVAILABLE`: fail-closed, de propósito. Detalhes em [docs/api-contract.md](docs/api-contract.md), seção Rate limit.
 
 Na tela `/chat`, o 429 mostra "Muitas perguntas seguidas. Tente de novo em X", com contagem regressiva. Enviar, "Tentar de novo" e as sugestões ficam desabilitados em todas as conversas até liberar. A pergunta fica no aviso de erro e é reenviada por "Tentar de novo".
@@ -251,7 +276,9 @@ A tabela vem de um teste manual com 6 perguntas.
 - `503` `AI_UNAVAILABLE` ("chave do LLM não configurada"): a `OPENCODE_API_KEY` está vazia ou ausente no `backend/.env`.
 - `503` `RATE_LIMIT_UNAVAILABLE`: o Redis está fora ou não respondeu em 1 s. O texto "temporariamente indisponível" é do front, não da API. Confira com `curl -s http://localhost:3000/api/health | jq .checks.redis` (deve ser `"ok"`) e suba o Redis com `make services` na raiz.
 - `429` `RATE_LIMITED`: limite atingido. "Muitas perguntas seguidas" é texto do front, não da API. Espere o tempo indicado; para zerar em dev, veja [Rate limit](#rate-limit).
-- `502` com a chave certa no `.env`: se a API subiu com `go run ./cmd/api` direto, uma `OPENCODE_API_KEY` exportada no shell pode ter prioridade sobre o `.env`. Rode `env -u OPENCODE_API_KEY go run ./cmd/api` dentro de `backend/`. Com `make run` ou `make dev`, o `.env` prevalece sobre o shell.
+- Evento `error` com `AI_ERROR` (chega dentro de uma resposta `200`) mesmo com a chave certa no `.env`: se a API subiu com `go run ./cmd/api` direto, uma `OPENCODE_API_KEY` exportada no shell pode ter prioridade sobre o `.env`. Rode `env -u OPENCODE_API_KEY go run ./cmd/api` dentro de `backend/`. Com `make run` ou `make dev`, o `.env` prevalece sobre o shell.
+- "A API respondeu em um formato antigo": a API não foi reiniciada depois da atualização. Pare o processo antigo e suba de novo (`make dev` na raiz, ou `make run` em `backend/`).
+- A resposta chega toda de uma vez, sem os pedaços: um proxy (nginx, Cloudflare) está segurando o stream. A API já manda `X-Accel-Buffering: no`. Se o proxy ignorar esse header, desligue o buffer dele. No nginx: `proxy_buffering off;` na rota da API.
 
 ### Limitações
 
@@ -263,7 +290,7 @@ A tabela vem de um teste manual com 6 perguntas.
   - `EnableIPValidation: true`
 
   Não use `X-Forwarded-For` se o proxy só acrescenta valores a ele: o cliente controla o primeiro valor e contorna o limite por IP. Liste em `Proxies` só os IPs do proxy, sem faixas largas como `Private`/`Loopback`.
-- Sem streaming.
+- Conexão cortada no meio pode deixar a pergunta gravada, sem a tela saber. Recarregue a página antes de perguntar de novo.
 
 Pendências e próximos passos do chat: [docs/melhorias.md](docs/melhorias.md).
 
