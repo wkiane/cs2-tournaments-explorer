@@ -12,7 +12,7 @@ Em ordem de prioridade.
    - Eval pausado. Este é o ponto de retomada.
 
 2. **BYOK (chave do próprio usuário).** Depende do login (ver "Antes do deploy").
-   - Os tetos a rever estão no item dos 5 IPs, na mesma seção.
+   - Quem usa a própria chave provavelmente não deve contar no teto global de 1000/dia (ver o item dos 5 IPs, em "Antes do deploy").
 
 3. **LLM como juiz no eval.** O corretor compara texto. Passa com negação ("não foi 3x1") e não converte número por extenso.
    - Custo: mais uma chamada paga por caso.
@@ -22,7 +22,7 @@ Em ordem de prioridade.
 
 ## Antes do deploy
 
-Itens que devem ser resolvidos antes de publicar o projeto.
+Itens que devem ser resolvidos antes de colocar o app na internet.
 
 - Login: hoje um visitante também APAGA e ESCREVE em qualquer conversa, e o que ele escreve vai para o modelo. **Fazer:** checar o dono em GET, POST e DELETE de conversas e mensagens. Pode ser login de verdade, ou um id anônimo por navegador (cookie) como passo menor. `conversation_controller.go`.
 - Proxy/TrustProxy: sem isso, todos os visitantes dividem um limite por IP só. **Fazer:** seguir a nota de TrustProxy em [chat.md, Limitações](chat.md#limitações) (`TrustProxy`, `TrustProxyConfig.Proxies`, `ProxyHeader` sobrescrito pelo proxy, `EnableIPValidation`) e atualizar o comentário em `rate_limit.go`, que cita só `TrustProxy`. `routes.go`, `rate_limit.go`.

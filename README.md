@@ -20,7 +20,7 @@ Stack: Go 1.27 com Fiber v3 e GORM, Postgres, Redis, React, TypeScript, Tailwind
 - Git.
 - Docker com Compose (`docker compose version` deve funcionar).
 - Go 1.27 ou mais novo. O projeto pede 1.27.5, que o Go baixa sozinho na primeira vez.
-- Node.js 20.19 ou mais novo, ou 22.12 ou mais novo, com npm. A exigência vem do Vite (`frontend/package-lock.json`).
+- Node.js 20.19+ (linha 20) ou 22.12 ou mais novo, com npm.
 - `make`.
 - `curl` e `jq`, só para os exemplos dos guias.
 
