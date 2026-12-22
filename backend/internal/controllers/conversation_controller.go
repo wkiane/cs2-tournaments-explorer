@@ -24,7 +24,7 @@ const (
 )
 
 type ChatRunner interface {
-	Run(ctx context.Context, sessionID string, history []agent.Message) (*agent.Result, error)
+	Run(ctx context.Context, sessionID string, history []agent.Message, emit agent.Emit) (*agent.Result, error)
 }
 
 // ConversationController guarda as conversas; Agent nil (sem chave do LLM) faz só /messages responder 503.
@@ -136,7 +136,7 @@ func (h *ConversationController) SendMessage(c fiber.Ctx) error {
 	}
 	history = append(history, agent.Message{Role: "user", Content: content})
 
-	res, err := h.Agent.Run(ctx, cv.ID, history)
+	res, err := h.Agent.Run(ctx, cv.ID, history, nil)
 	if err != nil {
 		if !errors.Is(err, agent.ErrTooManyIterations) {
 			log.Errorf("chat: %v", err)

@@ -31,7 +31,7 @@ type fakeRunner struct {
 	calls   int
 }
 
-func (f *fakeRunner) Run(_ context.Context, session string, h []agent.Message) (*agent.Result, error) {
+func (f *fakeRunner) Run(_ context.Context, session string, h []agent.Message, _ agent.Emit) (*agent.Result, error) {
 	f.calls++
 	f.session, f.history = session, h
 	return f.res, f.err
@@ -346,7 +346,7 @@ func TestConversationController_SendMessage_502SomaUsoSemGravarMensagens(t *test
 
 type runFunc func() (*agent.Result, error)
 
-func (f runFunc) Run(context.Context, string, []agent.Message) (*agent.Result, error) { return f() }
+func (f runFunc) Run(context.Context, string, []agent.Message, agent.Emit) (*agent.Result, error) { return f() }
 
 // O prazo da pergunta já estourou quando o 502 vai somar o uso.
 func TestConversationController_SendMessage_502SomaUsoComContextoCancelado(t *testing.T) {

@@ -17,7 +17,7 @@ import (
 
 // Runner é o agente sob medição; o mesmo que a API usa.
 type Runner interface {
-	Run(ctx context.Context, sessionID string, history []agent.Message) (*agent.Result, error)
+	Run(ctx context.Context, sessionID string, history []agent.Message, emit agent.Emit) (*agent.Result, error)
 }
 
 // CategoryScore é o placar de uma categoria.
@@ -90,7 +90,7 @@ func ask(ctx context.Context, r Runner, c Case, timeout time.Duration) (*agent.R
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	history := append(slices.Clone(c.History), agent.Message{Role: "user", Content: c.Question})
-	return r.Run(ctx, uuid.NewString(), history)
+	return r.Run(ctx, uuid.NewString(), history, nil)
 }
 
 func seconds(d time.Duration) string { return fmt.Sprintf("%.1fs", d.Seconds()) }

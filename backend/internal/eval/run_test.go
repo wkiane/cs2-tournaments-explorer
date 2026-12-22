@@ -90,7 +90,7 @@ func TestRun_EnviaHistoricoAntesDaPergunta(t *testing.T) {
 
 type runnerFunc func([]agent.Message)
 
-func (f runnerFunc) Run(_ context.Context, _ string, h []agent.Message) (*agent.Result, error) {
+func (f runnerFunc) Run(_ context.Context, _ string, h []agent.Message, _ agent.Emit) (*agent.Result, error) {
 	f(h)
 	return &agent.Result{Reply: "ok"}, nil
 }
@@ -125,6 +125,6 @@ func TestRun_FalhaDoModeloContaComoFalha(t *testing.T) {
 
 type errRunner struct{ err error }
 
-func (r errRunner) Run(context.Context, string, []agent.Message) (*agent.Result, error) {
+func (r errRunner) Run(context.Context, string, []agent.Message, agent.Emit) (*agent.Result, error) {
 	return nil, r.err
 }

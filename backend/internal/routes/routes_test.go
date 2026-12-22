@@ -131,7 +131,7 @@ func realLimiter(t *testing.T, perMin int) fiber.Handler {
 
 type countingRunner struct{ calls int }
 
-func (r *countingRunner) Run(context.Context, string, []agent.Message) (*agent.Result, error) {
+func (r *countingRunner) Run(context.Context, string, []agent.Message, agent.Emit) (*agent.Result, error) {
 	r.calls++
 	return &agent.Result{Reply: "ok"}, nil
 }
