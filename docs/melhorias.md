@@ -80,3 +80,4 @@ Do mais visível ao menos visível. Cada item: o problema, o que fazer, e o arqu
 
 - `deepseek-v4.1-flash` não foi medido. Falta comparar com o `glm-5.3-flash`. **Fazer:** em `backend/`, rodar `make eval MODEL=glm-5.3-flash,deepseek-v4.1-flash`. Gasta cota do OpenCode.
 - O baseline veio de uma única execução, e a nota varia. **Fazer:** rodar umas 3 vezes antes de comparar mudanças.
+- O modelo pode inverter o placar de um mapa. Numa pergunta sobre os playoffs da FURIA, o `deepseek-v4.1-flash` escreveu Ancient 13-10 contra a Spirit, mas a FURIA perdeu por 10-13 (o placar da série, 2x1, estava certo). **Fazer:** criar um caso no eval com placar de mapa perdido numa série vencida, e avaliar mandar o placar já com o nome do vencedor. `backend/internal/eval/cases.json`, `backend/internal/agent/tools.go`.
