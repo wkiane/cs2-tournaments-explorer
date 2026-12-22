@@ -63,7 +63,12 @@ func utc(t *time.Time) *time.Time {
 }
 
 func apiError(c fiber.Ctx, status int, code, msg string) error {
-	return c.Status(status).JSON(fiber.Map{"error": fiber.Map{"code": code, "message": msg}})
+	return c.Status(status).JSON(errorBody(code, msg))
+}
+
+// errorBody é o formato de erro do contrato, usado no JSON e no evento error do SSE.
+func errorBody(code, msg string) fiber.Map {
+	return fiber.Map{"error": fiber.Map{"code": code, "message": msg}}
 }
 
 func toTeam(t models.Team) teamJSON {

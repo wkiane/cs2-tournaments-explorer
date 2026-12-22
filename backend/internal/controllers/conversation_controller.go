@@ -2,6 +2,7 @@ package controllers
 
 import (
 	"bufio"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -110,11 +111,7 @@ func (h *ConversationController) Delete(c fiber.Ctx) error {
 
 // SendMessage valida a pergunta (erros em JSON) e, aceita, responde por SSE.
 func (h *ConversationController) SendMessage(c fiber.Ctx) error {
-	timeout := h.Timeout
-	if timeout == 0 {
-		timeout = chatTimeout
-	}
-	deadline := time.Now().Add(timeout)
+	deadline := time.Now().Add(cmp.Or(h.Timeout, chatTimeout))
 	ctx, cancel := context.WithDeadline(c.Context(), deadline)
 	defer cancel()
 	db := h.DB.WithContext(ctx)
@@ -174,8 +171,8 @@ func (h *ConversationController) SendMessage(c fiber.Ctx) error {
 	})
 }
 
-func errorEvent(code, message string) (string, any) {
-	return "error", fiber.Map{"error": fiber.Map{"code": code, "message": message}}
+func errorEvent(code, msg string) (string, any) {
+	return "error", errorBody(code, msg)
 }
 
 // answer roda o agente, grava a troca e devolve o evento final (done ou error).
