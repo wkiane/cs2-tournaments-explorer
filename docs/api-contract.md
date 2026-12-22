@@ -265,7 +265,8 @@ Regras:
 - Se o LLM falhar, nem a pergunta nem a resposta são gravadas. No `AI_ERROR`, só o `usage` da conversa é somado (`title` e `updatedAt` não mudam). O front mantém o texto para tentar de novo.
 - O LLM recebe as últimas 20 mensagens salvas + a pergunta nova.
 - O id da conversa é usado como sessão no LLM (`x-opencode-session`).
-- Timeout total da pergunta: 60s, contando o stream.
+- Timeout total da pergunta: 60s, contando o stream. A gravação no fim tem mais 5s próprios.
+- O stream sai com `Cache-Control: no-cache` e `X-Accel-Buffering: no`, para proxies não segurarem os eventos.
 - Se o cliente desconectar no meio, o servidor termina a pergunta e grava o resultado.
 - Mensagens de erro não expõem a chave nem o corpo da resposta do LLM.
 
