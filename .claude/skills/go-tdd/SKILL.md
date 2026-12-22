@@ -54,24 +54,7 @@ func DB(t *testing.T) *gorm.DB {
 }
 ```
 
-`Makefile` em `backend/` (carrega o `.env` e aplica migrations no banco de teste):
-
-```make
-include .env
-export
-
-MIGRATE = go run -tags 'postgres' github.com/golang-migrate/migrate/v4/cmd/migrate@latest
-
-test:
-	$(MIGRATE) -path migrations -database "$(TEST_DATABASE_URL)" up
-	go test ./... -count=1
-
-migrate-up:
-	$(MIGRATE) -path migrations -database "$(DATABASE_URL)" up
-
-run:
-	go run ./cmd/api
-```
+`backend/Makefile` já existe: carrega o `.env`, aplica as migrations no banco de teste e roda os testes (`make test`). Não o recrie.
 
 ---
 

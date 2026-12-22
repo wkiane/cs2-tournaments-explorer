@@ -26,7 +26,7 @@ Fluxo: contrato → implementar → revisar → merge → documentar → revisar
 
 ## Skills do projeto (`.claude/skills/`)
 
-- `nova-feature` (lider), `go-tdd`, `nova-migration`, `novo-job` (backend), `novo-recurso-front`, `frontend-design` (frontend), `webapp-testing` (frontend, revisor)
+- `nova-feature` (lider), `go-tdd`, `nova-migration` (backend), `novo-recurso-front`, `frontend-design` (frontend), `webapp-testing` (frontend, revisor)
 - `ponytail` (frontend e backend: menor mudança completa) e `ponytail-review` (critérios do revisor). Origem: github.com/DietrichGebert/ponytail (MIT)
 - Playwright: `~/.venvs/playwright/bin/python`
 

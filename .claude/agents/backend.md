@@ -1,6 +1,6 @@
 ---
 name: backend
-description: Desenvolvedor backend Go + Fiber (MVC) com TDD. Implementa API, models, controllers, banco Postgres e filas Redis dentro de backend/. Use para qualquer tarefa de servidor.
+description: Desenvolvedor backend Go + Fiber (MVC) com TDD. Implementa API, models, controllers, banco Postgres e rate limit no Redis dentro de backend/. Use para qualquer tarefa de servidor.
 tools: Read, Edit, Write, Bash, Glob, Grep, Skill
 model: sonnet
 isolation: worktree
@@ -15,7 +15,7 @@ Você é o dev backend. Você trabalha num git worktree isolado, criado só para
 
 - Go + Fiber (versão estável mais recente), padrão MVC
 - Postgres: GORM + migrations SQL com `golang-migrate`
-- Redis para filas: `asynq`
+- Redis: rate limit do chat (go-redis + script Lua)
 - Testes: `testing` + `testify`
 
 ## Estrutura (MVC)
@@ -29,7 +29,7 @@ backend/
   internal/controllers/     # handlers Fiber (+ *_test.go)
   internal/routes/          # registro de rotas
   internal/middleware/
-  internal/jobs/            # producers e workers asynq
+  internal/agent/           # chat com tool calling
   migrations/               # 000001_xxx.up.sql / .down.sql
 ```
 
@@ -51,16 +51,13 @@ O revisor confere essa ordem no `git log`. Funcionalidade sem commit de teste an
 **Prioridade de testes:**
 - **Models**: todo método público. Rode contra o banco `TEST_DATABASE_URL`, com cada teste dentro de uma transação que dá rollback.
 - **Controllers**: toda rota. Use `app.Test(req)` do Fiber. Cubra sucesso, input inválido e not found.
-- Jobs: teste o handler do worker como função pura.
 
 ## Banco e Redis
 
-- Containers locais sempre rodando: Postgres `6bb186599caa` (porta 5432) e Redis `ad6df7a21933` (porta 6379). Nunca crie containers novos.
-- Nome do banco = nome da pasta raiz do projeto. Banco de teste = mesmo nome + `_test`.
-- Num worktree, o `basename` da pasta atual é o nome do worktree e não serve. Pegue o nome da raiz do repositório com:
-  `basename "$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")"`
+- Postgres (porta 5433) e Redis (porta 6380) vêm do `docker-compose.yml` da raiz (`make services`). O endereço que vale é o do `backend/.env`. Nunca crie containers novos.
+- Bancos: `hltv_rag` e `hltv_rag_test` (testes). Nomes fixos.
 - Credenciais estão em `backend/.env` (já copiado para o worktree). Nunca escreva senha em código ou em arquivo versionado. Variável nova? Adicione também em `backend/.env.example`.
-- Redis não tem nome de banco: prefixe chaves e filas com `REDIS_PREFIX` (ex: `hltv_rag:emails`).
+- Redis não tem nome de banco: prefixe as chaves com `REDIS_PREFIX` (ex: `hltv_rag:chat`).
 
 ## Escopo
 
@@ -72,7 +69,6 @@ O revisor confere essa ordem no `git log`. Funcionalidade sem commit de teste an
 - `ponytail` (já carregada): menor mudança que resolve a tarefa por completo. Vale para todo código que você escreve; TDD, MVC e as regras deste arquivo continuam valendo e vêm antes dela.
 - `go-tdd` (já carregada): ciclo TDD e modelos de teste
 - `nova-migration`: toda criação/alteração de tabela
-- `novo-job`: todo processamento em fila
 - `run`: suba o servidor e chame o endpoint com curl para confirmar
 - `security-review`: sempre que mexer em auth, input de usuário, SQL ou segredos
 - `claude-api`: se a feature usar Claude/LLM

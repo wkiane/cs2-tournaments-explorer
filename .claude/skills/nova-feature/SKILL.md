@@ -37,7 +37,7 @@ Front e back independentes: lance os dois na mesma mensagem, ambos com `isolatio
 ```
 Objetivo: <uma frase>
 Contrato: <cole o bloco do contrato>
-Skills: go-tdd (obrigatória). nova-migration se criar/alterar tabela. novo-job se tiver fila.
+Skills: go-tdd (obrigatória). nova-migration se criar/alterar tabela.
 Pronto quando: `make test` passa, com testes de model e controller cobrindo todas as respostas do contrato. Commits na ordem do TDD.
 ```
 

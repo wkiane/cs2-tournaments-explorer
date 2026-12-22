@@ -9,7 +9,7 @@ description: Cria migration SQL com golang-migrate no backend deste projeto (up 
 
 1. Crie o par de arquivos dentro de `backend/`:
    ```bash
-   go run -tags 'postgres' github.com/golang-migrate/migrate/v4/cmd/migrate@latest \
+   go run -tags 'postgres' github.com/golang-migrate/migrate/v4/cmd/migrate@v4.20.1 \
      create -ext sql -dir migrations -seq <nome_em_snake_case>
    ```
    Gera `migrations/00000N_<nome>.up.sql` e `.down.sql`.
@@ -17,7 +17,7 @@ description: Cria migration SQL com golang-migrate no backend deste projeto (up 
 3. Teste ida e volta no banco de teste:
    ```bash
    set -a; source .env; set +a
-   M='go run -tags postgres github.com/golang-migrate/migrate/v4/cmd/migrate@latest -path migrations'
+   M='go run -tags postgres github.com/golang-migrate/migrate/v4/cmd/migrate@v4.20.1 -path migrations'
    $M -database "$TEST_DATABASE_URL" up
    $M -database "$TEST_DATABASE_URL" down 1
    $M -database "$TEST_DATABASE_URL" up
@@ -35,6 +35,5 @@ description: Cria migration SQL com golang-migrate no backend deste projeto (up 
 
 ## Bancos
 
-- Dev: banco com o nome da pasta raiz do repositório (ex: `hltv_rag`).
-- Teste: mesmo nome + `_test`.
-- Ambos no container Postgres `6bb186599caa`. URLs em `backend/.env`.
+- Dev: `hltv_rag`. Teste: `hltv_rag_test`. Nomes fixos.
+- Os dois ficam no Postgres do `docker-compose.yml` (`make services`, porta 5433). URLs em `backend/.env`.
