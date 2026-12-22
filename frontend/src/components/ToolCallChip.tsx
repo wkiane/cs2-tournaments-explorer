@@ -2,8 +2,17 @@ import type { ToolCall } from '../types/chat';
 
 type ToolCallChipProps = { call: ToolCall };
 
+const format = (v: unknown) => {
+  if (typeof v !== 'object') return String(v);
+  try {
+    return JSON.stringify(v);
+  } catch {
+    return '…'; // aninhado fundo demais: estoura a pilha
+  }
+};
+
 const summary = (input: ToolCall['input']) =>
-  Object.entries(input).map(([k, v]) => `${k}: ${String(v)}`).join(', ');
+  Object.entries(input).map(([k, v]) => `${k}: ${format(v)}`).join(', ');
 
 export default function ToolCallChip({ call }: ToolCallChipProps) {
   const args = summary(call.input);
