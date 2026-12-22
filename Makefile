@@ -7,7 +7,7 @@ setup:
 	@[ -f backend/.env ] || cp backend/.env.example backend/.env
 	@$(MAKE) --no-print-directory services install
 	@cd backend && $(MAKE) --no-print-directory migrate-up
-	@echo "Pronto. Agora rode: make dev"
+	@echo "Pronto. Se quiser dados e chat, coloque as chaves no backend/.env (passo 3 do README). Depois rode: make dev"
 
 ## make dev: sobe Postgres/Redis, API (:3000) e frontend (:5173). Ctrl+C para tudo.
 dev: services install
