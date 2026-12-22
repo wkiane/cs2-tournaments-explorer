@@ -45,6 +45,8 @@ func TestParse_CasoInvalido(t *testing.T) {
 		"grupo vazio":          `[{"id":"a","category":"c","question":"q","facts":[[]]}]`,
 		"alternativa vazia":    `[{"id":"a","category":"c","question":"q","facts":[[" "]]}]`,
 		"ferramenta inventada": `[{"id":"a","category":"c","question":"q","facts":[["x"]],"tools":["get_player"]}]`,
+		"regex inválida":       `[{"id":"a","category":"c","question":"q","facts":[["x"]],"forbidden":["re:("]}]`,
+		"proibido vazio":       `[{"id":"a","category":"c","question":"q","facts":[["x"]],"forbidden":[""]}]`,
 		"papel inválido":       `[{"id":"a","category":"c","question":"q","facts":[["x"]],"history":[{"role":"system","content":"x"}]}]`,
 	}
 	for name, data := range tests {

@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"testing"
 	"time"
 
@@ -99,4 +100,26 @@ func TestPrintSummary_TabelaPorModeloECategoria(t *testing.T) {
 	for _, want := range []string{"modelo-x", "3/4", "2/3", "1.5s", "1234/56", "partidas"} {
 		assert.Contains(t, out.String(), want)
 	}
+}
+
+// Desistir do loop ou responder vazio é erro do modelo, não da infra.
+func TestRun_FalhaDoModeloContaComoFalha(t *testing.T) {
+	for _, modelErr := range []error{agent.ErrTooManyIterations, agent.ErrEmptyReply} {
+		var out bytes.Buffer
+		c := eval.Case{ID: "a", Category: "x", Question: "q", Facts: [][]string{{"x"}}, Tools: []string{"get_team"}}
+
+		s := eval.Run(context.Background(), errRunner{fmt.Errorf("run: %w", modelErr)}, []eval.Case{c}, time.Second, &out)
+
+		assert.Equal(t, 0, s.Errors)
+		assert.Equal(t, 0, s.Passed)
+		assert.Equal(t, 0, s.ToolTotal)
+		assert.Regexp(t, `FALHA\s+a`, out.String())
+		assert.Contains(t, out.String(), modelErr.Error())
+	}
+}
+
+type errRunner struct{ err error }
+
+func (r errRunner) Run(context.Context, string, []agent.Message) (*agent.Result, error) {
+	return nil, r.err
 }

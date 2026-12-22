@@ -14,7 +14,7 @@ func TestScore_Fatos(t *testing.T) {
 		name, fact, reply string
 		ok                bool
 	}{
-		{"ignora maiúsculas e acentos", "nao encontr", "NÃO ENCONTREI esse dado.", true},
+		{"ignora maiúsculas e acentos", "nao encontr*", "NÃO ENCONTREI esse dado.", true},
 		{"ignora negrito do markdown", "13 mapas", "Venceu **13** mapas.", true},
 		{"placar com espaços", "3x1", "FURIA 3 x 1 NAVI", true},
 		{"placar com hífen", "3x1", "venceu por 3-1.", true},
@@ -30,6 +30,16 @@ func TestScore_Fatos(t *testing.T) {
 		{"placar 13x1 não é 3x1", "3x1", "13x1", false},
 		{"placar 3x11 não é 3x1", "3x1", "3x11", false},
 		{"começo de palavra", "nip", "foi manipulado", false},
+		{"palavra inteira", "fut", "no futuro", false},
+		{"mil não é milhões", "500 mil", "500 milhões", false},
+		{"radical marcado com asterisco", "nao inclu*", "os dados não incluem isso", true},
+		{"hífen que não quebra", "3x1", "3\u20111", true},
+		{"sinal de menos", "3x1", "3\u22121", true},
+		{"espaço que não quebra", "500 mil", "500\u00a0mil", true},
+		{"espaço estreito", "3x1", "3\u202fx\u202f1", true},
+		{"centavos", "500.000", "US$ 500.000,00", true},
+		{"mapas a", "3x1", "3 mapas a 1", true},
+		{"placar não atravessa linha", "6 vitorias", "6 vitorias: 6\n- 0 derrotas", true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -67,4 +77,15 @@ func TestToolsOK_BastaUmaDasEsperadas(t *testing.T) {
 
 	assert.True(t, eval.ToolsOK(c, []agent.ToolCall{{Name: "list_events"}, {Name: "search_matches"}}))
 	assert.False(t, eval.ToolsOK(c, []agent.ToolCall{{Name: "list_events"}}))
+}
+
+func TestScore_ProibidoComRegex(t *testing.T) {
+	c := eval.Case{Forbidden: []string{`re:liquid (venceu|bateu)( a)? mibr`}}
+
+	ok, reasons := eval.Score(c, "A **Liquid** venceu a MIBR.")
+	assert.False(t, ok)
+	assert.Contains(t, reasons[0], "proibido")
+
+	ok, _ = eval.Score(c, "A MIBR venceu a Liquid.")
+	assert.True(t, ok)
 }
